@@ -1,0 +1,103 @@
+{
+  "name": "OpenHands - Two servers streaming concurrently",
+  "nodes": [
+    {
+      "parameters": {
+        "conversationId": "00000000-0000-0000-0000-00000000000a",
+        "eventKinds": [
+          "MessageEvent"
+        ],
+        "options": {
+          "dedupeWindow": 1000,
+          "reconnect": true
+        }
+      },
+      "id": "5c78aceb-9db9-4b95-af4e-f9129af67385",
+      "name": "Trigger Server A",
+      "type": "n8n-nodes-openhands.openHandsTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "conversationId": "00000000-0000-0000-0000-00000000000b",
+        "eventKinds": [
+          "MessageEvent"
+        ],
+        "options": {
+          "dedupeWindow": 1000,
+          "reconnect": true
+        }
+      },
+      "id": "a3feb110-32f5-4b95-a2e1-9cbc7c213591",
+      "name": "Trigger Server B",
+      "type": "n8n-nodes-openhands.openHandsTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        140
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "eaf61c51-e47b-4405-ad1c-3c1787587c8a",
+      "name": "Collect",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Before running\n1. Add an **OpenHands Server API** credential named \"OpenHands Server A\" (Server URL + session API key).\n2. Select it on every OpenHands node in this workflow.\n3. If you use inline LLM agents, also select an **OpenHands LLM API** credential.\n\nNo credential ids or secrets are stored in this example file.\nSelect **different** credentials on the two triggers (for example Server A and Server B).\n\nEach trigger owns its socket, dedupe window, auth and reconnect state; a failure on one never closes or poisons the other. Continuation nodes downstream must select the originating server: ids are only valid on the server that created them. Connection fingerprints make cross-server mistakes fail loudly.",
+        "width": 640,
+        "height": 260
+      },
+      "id": "230de80b-f3c2-48a6-a868-acbcf1c0bf93",
+      "name": "Two independent servers",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        340
+      ]
+    }
+  ],
+  "connections": {
+    "Trigger Server A": {
+      "main": [
+        [
+          {
+            "node": "Collect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Server B": {
+      "main": [
+        [
+          {
+            "node": "Collect",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -1,0 +1,54 @@
+{
+  "name": "n8n-nodes-openhands",
+  "version": "0.2.0",
+  "description": "OpenHands Agent Server nodes for n8n: run and manage conversations, workspaces, events and capabilities with per-node server credentials.",
+  "license": "MIT",
+  "keywords": [
+    "n8n-community-node-package",
+    "n8n",
+    "openhands",
+    "agent",
+    "ai"
+  ],
+  "scripts": {
+    "build": "tsc && node scripts/copy-assets.js",
+    "dev": "tsc --watch",
+    "generate": "node scripts/generate-manifest.mjs",
+    "check:generated": "node scripts/generate-manifest.mjs --check",
+    "preflight": "node scripts/preflight.mjs",
+    "test": "npm run build && node --test tests/*.test.js",
+    "contract": "node scripts/contract-tests.mjs",
+    "pack:check": "node scripts/check-pack.mjs",
+    "examples": "node scripts/generate-examples.mjs"
+  },
+  "files": [
+    "dist",
+    "examples",
+    "docs"
+  ],
+  "n8n": {
+    "n8nNodesApiVersion": 1,
+    "credentials": [
+      "dist/nodes/OpenHands/OpenHandsServerApi.credentials.js",
+      "dist/nodes/OpenHands/OpenHandsLlmApi.credentials.js"
+    ],
+    "nodes": [
+      "dist/nodes/OpenHands/OpenHands.node.js",
+      "dist/nodes/OpenHandsTrigger/OpenHandsTrigger.node.js",
+      "dist/nodes/OpenHandsTool/OpenHandsTool.node.js"
+    ]
+  },
+  "dependencies": {
+    "@langchain/core": "1.2.8",
+    "ws": "^8.18.0"
+  },
+  "peerDependencies": {
+    "n8n-workflow": "*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2",
+    "@types/ws": "^8.5.13",
+    "n8n-workflow": "3.0.0",
+    "typescript": "^5.7.2"
+  }
+}

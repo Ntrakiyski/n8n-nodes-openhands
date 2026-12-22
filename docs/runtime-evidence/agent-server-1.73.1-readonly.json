@@ -1,0 +1,165 @@
+{
+  "server": "ghcr.io/openhands/agent-server:1.73.1-python",
+  "openapi_version": "1.73.1",
+  "checks": {
+    "init": {
+      "method": "GET",
+      "path": "/api/init",
+      "http": 404,
+      "response": {
+        "detail": "server is not running with deferred_init=True; the /api/init endpoint is not available"
+      }
+    },
+    "tools": {
+      "method": "GET",
+      "path": "/api/tools/",
+      "http": 200,
+      "response": [
+        "ClassifyAndSwitchLLMTool",
+        "ask_oracle",
+        "task_tool_set",
+        "task",
+        "file_editor",
+        "task_tracker",
+        "terminal",
+        "workflow_tool_set",
+        "workflow",
+        "ask_user",
+        "start_child_conversation",
+        "find_conversations",
+        "read_conversation",
+        "edit_message",
+        "list_workers",
+        "read_worker",
+        "write_artifact",
+        "read_artifact",
+        "list_artifacts",
+        "message_worker",
+        "read_project_memory",
+        "update_project_memory",
+        "resolve_conversation",
+        "react",
+        "unreact",
+        "browser_tool_set",
+        "edit",
+        "list_directory",
+        "read_file",
+        "write_file",
+        "glob",
+        "grep",
+        "planning_file_editor"
+      ]
+    },
+    "tool_catalog": {
+      "method": "GET",
+      "path": "/api/tools/catalog",
+      "http": 200,
+      "response": "{\"tools\": [{\"name\": \"route_task_to_model\", \"user_selectable\": false, \"usable\": true, \"description\": \"\", \"in_default_set\": false}, {\"name\": \"ask_oracle\", \"user_selectable\": false, \"usable\": true, \"description\": \"\", \"in_default_set\": false}, {\"name\": \"task_tool_set\", \"user_selectable\": true, \"usable\": true, \"description\": \"Delegate a self-contained sub-task to a separate agent.\", \"in_default_set\": false}, {\"name\": \"task\", \"user_selectable\": false, \"usable\": true, \"description\": \"\", \"in_default_set\": false}, {\"name\": \"file_editor\", \"user_selectable\": true, \"usable\": true, \"description\": \"View, create and edit files.\", \"in_default_set\": true}, {\"name\": \"task_tracker\", \"user_selectable\": true, \"usable\": true, \"description\": \"Keep a running task list to organise multi-step work.\", \"in_default_set\": true}, {\"name\": \"terminal\", \"user_selectable\": true, \"usable\": true, \"description\": \"Run shell c"
+    },
+    "agent_profiles": {
+      "method": "GET",
+      "path": "/api/agent-profiles",
+      "http": 200,
+      "response": {
+        "profiles": [
+          {
+            "id": "2dc7b02a-67bd-4068-9140-2cdca86c28ca",
+            "name": "default",
+            "agent_kind": "openhands",
+            "revision": 0,
+            "llm_profile_ref": "default",
+            "available_llm_profile_refs": null,
+            "mcp_server_refs": null
+          }
+        ],
+        "active_agent_profile_id": "2dc7b02a-67bd-4068-9140-2cdca86c28ca"
+      }
+    },
+    "profiles": {
+      "method": "GET",
+      "path": "/api/profiles",
+      "http": 200,
+      "response": {
+        "profiles": [],
+        "active_profile": null
+      }
+    },
+    "settings": {
+      "method": "GET",
+      "path": "/api/settings",
+      "http": 200,
+      "response": "{\"agent_settings\": {\"schema_version\": 11, \"agent_kind\": \"openhands\", \"agent\": \"CodeActAgent\", \"llm\": {\"model\": \"gpt-5.6\", \"api_key\": null, \"provider_connection_id\": null, \"auth_type\": \"api_key\", \"subscription_vendor\": null, \"base_url\": null, \"api_version\": null, \"aws_access_key_id\": null, \"aws_secret_access_key\": null, \"aws_session_token\": null, \"aws_region_name\": null, \"aws_profile_name\": null, \"aws_role_name\": null, \"aws_session_name\": null, \"aws_bedrock_runtime_endpoint\": null, \"openrouter_site_url\": \"https://docs.all-hands.dev/\", \"openrouter_app_name\": \"OpenHands\", \"num_retries\": 5, \"retry_multiplier\": 8.0, \"retry_min_wait\": 8, \"retry_max_wait\": 64, \"timeout\": 300, \"stream_idle_timeout\": 300.0, \"max_message_chars\": 30000, \"temperature\": null, \"top_p\": null, \"top_k\": null, \"max_input_tokens\": null, \"max_output_tokens\": null, \"model_canonical_name\": null, \"api_mode\": \"auto\", \"capabilit"
+    },
+    "settings_noauth": {
+      "method": "GET",
+      "path": "/api/settings",
+      "http": 401,
+      "response": {
+        "detail": "Unauthorized"
+      }
+    },
+    "llm_models": {
+      "method": "GET",
+      "path": "/api/llm/models",
+      "http": 200,
+      "response": "{\"models\": [\"1024-x-1024/gpt-image-1.5\", \"1024-x-1024/gpt-image-1.5-2025-12-16\", \"1024-x-1536/gpt-image-1.5\", \"1024-x-1536/gpt-image-1.5-2025-12-16\", \"1536-x-1024/gpt-image-1.5\", \"1536-x-1024/gpt-image-1.5-2025-12-16\", \"31dxrj3\", \"Austism/chronos-hermes-13b\", \"HuggingFaceH4/starchat-alpha\", \"MiniMaxAI/MiniMax-M2.5\", \"NousResearch/Nous-Hermes-Llama2-13b\", \"NumbersStation/nsql-llama-2-7B\", \"Qwen/QVQ-72B-Preview\", \"Qwen/QwQ-32B\", \"Qwen/QwQ-32B-Preview\", \"Qwen/Qwen-Image-Edit\", \"Qwen/Qwen3-0.6B\", \"Qwen/Qwen3-1.7B\", \"Qwen/Qwen3-14B\", \"Qwen/Qwen3-235B-A22B\", \"Qwen/Qwen3-235B-A22B-Instruct-2507\", \"Qwen/Qwen3-235B-A22B-Thinking-2507\", \"Qwen/Qwen3-30B-A3B\", \"Qwen/Qwen3-30B-A3B-Thinking-2507\", \"Qwen/Qwen3-32B\", \"Qwen/Qwen3-4B\", \"Qwen/Qwen3-8B\", \"Qwen/Qwen3-Coder-30B-A3B-Instruct\", \"Qwen/Qwen3-Coder-480B-A35B-Instruct\", \"Qwen/Qwen3-Next-80B-A3B-Instruct\", \"Qwen/Qwen3-Next-80B-A3B-Thinking\", \"Qwen/Q"
+    },
+    "llm_providers": {
+      "method": "GET",
+      "path": "/api/llm/providers",
+      "http": 200,
+      "response": "{\"providers\": [\"a2a\", \"a2a_agent\", \"ai21\", \"ai21_chat\", \"aiml\", \"aiohttp_openai\", \"amazon_nova\", \"anthropic\", \"anthropic_text\", \"apertis\", \"assemblyai\", \"auto_router\", \"aws_polly\", \"aws_textract\", \"azure\", \"azure_ai\", \"azure_speech\", \"azure_text\", \"baseten\", \"bedrock\", \"bedrock_mantle\", \"bespoke\", \"black_forest_labs\", \"bytez\", \"cerebras\", \"charity_engine\", \"chatgpt\", \"chutes\", \"clarifai\", \"cloudflare\", \"codestral\", \"cognition\", \"cohere\", \"cohere_chat\", \"cometapi\", \"compactifai\", \"coralbricks\", \"cortecs\", \"cursor\", \"custom\", \"custom_openai\", \"darkbloom\", \"dashscope\", \"databricks\", \"databricks_agent\", \"datarobot\", \"deepgram\", \"deepinfra\", \"deepseek\", \"docker_model_runner\", \"dotprompt\", \"edenai\", \"elevenlabs\", \"empower\", \"fal_ai\", \"featherless_ai\", \"fireworks_ai\", \"friendliai\", \"galadriel\", \"gdc\", \"gemini\", \"gigachat\", \"github\", \"github_copilot\", \"gradient_ai\", \"groq\", \"helicone\", \"heroku\","
+    },
+    "workspaces": {
+      "method": "GET",
+      "path": "/api/workspaces",
+      "http": 200,
+      "response": {
+        "workspaces": [],
+        "workspaceParents": []
+      }
+    },
+    "conversations_count": {
+      "method": "GET",
+      "path": "/api/conversations/count",
+      "http": 200,
+      "response": "0"
+    },
+    "conversations_search": {
+      "method": "GET",
+      "path": "/api/conversations/search?limit=2",
+      "http": 200,
+      "response": {
+        "items": [],
+        "next_page_id": null,
+        "broken_items": []
+      }
+    },
+    "secrets_list": {
+      "method": "GET",
+      "path": "/api/settings/secrets",
+      "http": 200,
+      "response": {
+        "secrets": []
+      }
+    },
+    "mcp_test_missing": {
+      "method": "POST",
+      "path": "/api/mcp/test",
+      "http": 422,
+      "response": {
+        "detail": [
+          {
+            "type": "missing",
+            "loc": [
+              "body",
+              "server"
+            ],
+            "msg": "Field required",
+            "input": {}
+          }
+        ]
+      }
+    }
+  }
+}

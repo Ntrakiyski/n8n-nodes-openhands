@@ -1,0 +1,77 @@
+{
+  "name": "OpenHands - Stream conversation events",
+  "nodes": [
+    {
+      "parameters": {
+        "conversationId": "00000000-0000-0000-0000-000000000000",
+        "eventKinds": [
+          "MessageEvent",
+          "ActionEvent",
+          "ObservationEvent",
+          "AgentErrorEvent",
+          "AskUserAnswerEvent"
+        ],
+        "options": {
+          "dedupeWindow": 1000,
+          "reconnect": true,
+          "maxAttempts": 10
+        }
+      },
+      "id": "262d9bb0-e4f2-4dd9-aa7a-c218f4485ba6",
+      "name": "OpenHands Trigger",
+      "type": "n8n-nodes-openhands.openHandsTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "6e6f99fc-7748-4e10-a984-d4bfb19e36b2",
+      "name": "Handle Event",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Before running\n1. Add an **OpenHands Server API** credential named \"OpenHands Server\" (Server URL + session API key).\n2. Select it on every OpenHands node in this workflow.\n3. If you use inline LLM agents, also select an **OpenHands LLM API** credential.\n\nNo credential ids or secrets are stored in this example file.\n\nPaste a real **Conversation ID**. The trigger keeps one authenticated WebSocket per node and reconnects with backoff. It only emits events: it never approves, answers or resumes work. For sensitive actions add a human approval step (see human-confirmation.json).\n\nDedupe is bounded: after the configured window, a replayed old event could be emitted again. Event ids are scoped per server.",
+        "width": 620,
+        "height": 240
+      },
+      "id": "b873c323-440d-4f3c-a9bb-145a4427604d",
+      "name": "Event stream",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        240
+      ]
+    }
+  ],
+  "connections": {
+    "OpenHands Trigger": {
+      "main": [
+        [
+          {
+            "node": "Handle Event",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

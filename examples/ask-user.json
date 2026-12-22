@@ -1,0 +1,205 @@
+{
+  "name": "OpenHands - Answer an ask_user question",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0628c372-3f9e-4627-ad9c-e7be0debd73c",
+      "name": "Manual Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "conversation",
+        "operation": "runTask",
+        "task": "Ask me which database to use, then write the answer to /workspace/demo/db.txt.",
+        "waitSeconds": 60,
+        "agentConfig": {
+          "agentSource": "inline",
+          "llmModel": "gpt-5.6",
+          "workspaceDir": "/workspace/demo",
+          "confirmationPolicy": "always"
+        }
+      },
+      "id": "b9289c85-ca56-4b19-a24d-af8d2ad2155e",
+      "name": "Run Task",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "01a4ebad-ecc0-4244-a46e-658dfe339fb8",
+              "leftValue": "={{ $json.pendingInteraction.type === 'ask_user' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "5bf8897c-31a4-4e4e-a064-ae0659a0545b",
+      "name": "Waiting for Answer?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "cfe2632d-0bf9-4336-a905-1b7ddb148edd",
+      "name": "Decide the Answer",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        700,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "interaction",
+        "operation": "answerAskUser",
+        "path_conversation_id": "={{ $('Run Task').item.json.conversationId }}",
+        "expectedConnectionFingerprint": "={{ $('Run Task').item.json.connectionFingerprint }}",
+        "askId": "={{ $('Run Task').item.json.pendingInteraction.askId }}",
+        "optionIndex": 0,
+        "text": ""
+      },
+      "id": "4e6f4ffe-6234-494e-a1ff-e4061b2c8a4b",
+      "name": "Answer Ask User",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        940,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "conversation",
+        "operation": "getConversation",
+        "path_conversation_id": "={{ $('Run Task').item.json.conversationId }}",
+        "expectedConnectionFingerprint": "={{ $('Run Task').item.json.connectionFingerprint }}"
+      },
+      "id": "8818b517-fb17-4bf6-a13b-91288c8682c7",
+      "name": "Get Conversation",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Before running\n1. Add an **OpenHands Server API** credential named \"OpenHands Server\" (Server URL + session API key).\n2. Select it on every OpenHands node in this workflow.\n3. If you use inline LLM agents, also select an **OpenHands LLM API** credential.\n\nNo credential ids or secrets are stored in this example file.\n\nAskUser must be enabled on the server (Settings -> Experimental -> Decision cards) and the conversation must have the ask_user tool.\n\nThe answer is bound to the pending ask id (the ask_user ActionEvent id). The server refuses a second answer to the same ask (400), and this node refuses a stale ask id before sending.",
+        "width": 620,
+        "height": 220
+      },
+      "id": "d1c6e0d1-0fb8-466e-aaa8-9f3e8310c3f7",
+      "name": "Ask user",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Start": {
+      "main": [
+        [
+          {
+            "node": "Run Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Task": {
+      "main": [
+        [
+          {
+            "node": "Waiting for Answer?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Waiting for Answer?": {
+      "main": [
+        [
+          {
+            "node": "Decide the Answer",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Get Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decide the Answer": {
+      "main": [
+        [
+          {
+            "node": "Answer Ask User",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Answer Ask User": {
+      "main": [
+        [
+          {
+            "node": "Get Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -1,0 +1,25 @@
+services:
+  agent-server:
+    image: ghcr.io/openhands/agent-server:${OPENHANDS_TAG:-1.73.1-python}
+    container_name: openhands-agent-server
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      # Stable key that encrypts stored LLM keys/secrets. Never change it after conversations exist.
+      - OH_SECRET_KEY=${OH_SECRET_KEY:?set OH_SECRET_KEY}
+      # Session API key used by the n8n credential. Add OH_SESSION_API_KEYS_1 to rotate.
+      - OH_SESSION_API_KEYS_0=${OH_SESSION_API_KEYS_0:?set OH_SESSION_API_KEYS_0}
+      - OH_ALLOW_CORS_ORIGINS_0=${OH_ALLOW_CORS_ORIGINS_0:-}
+    volumes:
+      - openhands-conversations:/home/openhands/.openhands
+      - ${OPENHANDS_WORKSPACE:-./workspace}:/workspace
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=5)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  openhands-conversations:

@@ -1,0 +1,166 @@
+{
+  "name": "OpenHands - Workspace command, binary artifact and git diff",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0628c372-3f9e-4627-ad9c-e7be0debd73c",
+      "name": "Manual Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "conversation",
+        "operation": "runTask",
+        "task": "Refactor README.md and commit nothing.",
+        "waitSeconds": 120,
+        "agentConfig": {
+          "agentSource": "inline",
+          "llmModel": "gpt-5.6",
+          "workspaceDir": "/workspace/demo",
+          "confirmationPolicy": "never"
+        }
+      },
+      "id": "b9289c85-ca56-4b19-a24d-af8d2ad2155e",
+      "name": "Run Task",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "workspace",
+        "operation": "executeCommandRuntime",
+        "path_runtime_conversation_id": "={{ $('Run Task').item.json.conversationId }}",
+        "body_command": "git status --short",
+        "body_cwd": "/workspace/demo",
+        "body_timeout": 300,
+        "expectedConnectionFingerprint": "={{ $('Run Task').item.json.connectionFingerprint }}"
+      },
+      "id": "adeb96e0-d0eb-4031-a21f-8c080f3a58a0",
+      "name": "Run Command",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "workspace",
+        "operation": "gitDiffRuntime",
+        "path_runtime_conversation_id": "={{ $('Run Task').item.json.conversationId }}",
+        "queryParams": {
+          "path": "/workspace/demo"
+        },
+        "expectedConnectionFingerprint": "={{ $('Run Task').item.json.connectionFingerprint }}"
+      },
+      "id": "2fbaad20-695f-491d-a6aa-2001fcc08f37",
+      "name": "Git Diff",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        700,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "workspace",
+        "operation": "downloadFileRuntime",
+        "path_runtime_conversation_id": "={{ $('Run Task').item.json.conversationId }}",
+        "queryParams": {
+          "path": "/workspace/demo/README.md"
+        },
+        "binaryPropertyName": "data",
+        "fileName": "README.md",
+        "expectedConnectionFingerprint": "={{ $('Run Task').item.json.connectionFingerprint }}"
+      },
+      "id": "3cab24f9-c1c6-4176-a4b9-6e0f48b8a21a",
+      "name": "Download README",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        940,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Before running\n1. Add an **OpenHands Server API** credential named \"OpenHands Server\" (Server URL + session API key).\n2. Select it on every OpenHands node in this workflow.\n3. If you use inline LLM agents, also select an **OpenHands LLM API** credential.\n\nNo credential ids or secrets are stored in this example file.\n\nEvery runtime operation uses the conversation runtime id and the **same** credential as Run Task. Commands and file operations run in the conversation workspace, not on the n8n host.\n\nDownload returns the file as n8n binary data under the chosen property.",
+        "width": 560,
+        "height": 200
+      },
+      "id": "9f17d157-ce66-4b07-a316-4919de3b7048",
+      "name": "Workspace tools",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        260
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Start": {
+      "main": [
+        [
+          {
+            "node": "Run Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Task": {
+      "main": [
+        [
+          {
+            "node": "Run Command",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Command": {
+      "main": [
+        [
+          {
+            "node": "Git Diff",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Git Diff": {
+      "main": [
+        [
+          {
+            "node": "Download README",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

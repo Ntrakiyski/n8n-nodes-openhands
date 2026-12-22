@@ -1,0 +1,24 @@
+{
+  "deployedAt": "2026-12-22T17:21:49Z",
+  "redeployedAt": "2026-12-22T17:41:00Z",
+  "target": "n8n.gccssofia.com",
+  "n8nVersion": "3.0.0",
+  "package": "n8n-nodes-openhands@0.2.0",
+  "previousPackage": "n8n-nodes-openhands@0.1.0",
+  "tarballSha256": "64e3326d4019d6e8d2bfeb495991d1fcb8a3c64dd567ddeb88e20d9f9603c5e2",
+  "installPath": "/home/node/.n8n/nodes (shared by the n8n main and worker containers)",
+  "installCommand": "npm install --omit=dev --legacy-peer-deps --no-audit --no-fund /tmp/n8n-nodes-openhands-0.2.0.tgz",
+  "bundledDependencies": { "@langchain/core": "1.2.8", "ws": "installed" },
+  "verification": {
+    "exportedNodeTypes": [
+      "n8n-nodes-openhands.openHands",
+      "n8n-nodes-openhands.openHandsTrigger",
+      "n8n-nodes-openhands.openHandsTool"
+    ],
+    "totalNodeTypes": 893,
+    "healthz": 200,
+    "containersHealthy": true,
+    "installedPackageVersion": "0.2.0"
+  },
+  "rollback": "Reinstall the previous tarball from the GitHub release and restart the n8n containers."
+}

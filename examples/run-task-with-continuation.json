@@ -1,0 +1,202 @@
+{
+  "name": "OpenHands - Run Task with continuation loop",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0628c372-3f9e-4627-ad9c-e7be0debd73c",
+      "name": "Manual Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "conversation",
+        "operation": "runTask",
+        "task": "Create NOTES.md in the workspace with three facts about this project.",
+        "waitSeconds": 60,
+        "returnImmediately": false,
+        "agentConfig": {
+          "agentSource": "inline",
+          "llmModel": "gpt-5.6",
+          "workspaceDir": "/workspace/demo",
+          "confirmationPolicy": "always",
+          "maxIterations": 50
+        }
+      },
+      "id": "b9289c85-ca56-4b19-a24d-af8d2ad2155e",
+      "name": "Run Task",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "a0917549-dc5a-4a09-aa41-5c9b10f53233",
+              "leftValue": "={{ $json.complete }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c1dad89a-3548-4282-a827-7c300c6f9056",
+      "name": "Complete?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "541c4d2c-fc0c-4fb8-a799-8a8ecd282179",
+      "name": "Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        700,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "9f2e3d6d-769b-4a37-a5f1-f0b3d0f98ed2",
+      "name": "Wait",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        700,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "conversation",
+        "operation": "getConversation",
+        "path_conversation_id": "={{ $('Run Task').item.json.conversationId }}",
+        "expectedConnectionFingerprint": "={{ $('Run Task').item.json.connectionFingerprint }}"
+      },
+      "id": "8818b517-fb17-4bf6-a13b-91288c8682c7",
+      "name": "Get Conversation",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        940,
+        80
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Before running\n1. Add an **OpenHands Server API** credential named \"OpenHands Server\" (Server URL + session API key).\n2. Select it on every OpenHands node in this workflow.\n3. If you use inline LLM agents, also select an **OpenHands LLM API** credential.\n\nNo credential ids or secrets are stored in this example file.\n\nRun Task waits up to 60s, then returns the real state. When the run is not complete yet, Wait + Get Conversation continue on the **same** conversation and credential. waiting_for_confirmation or waiting_for_user ends the loop early: those need a human, not more waiting.",
+        "width": 620,
+        "height": 220
+      },
+      "id": "8dc346b5-4e50-4a62-a9a0-e343b7f0f032",
+      "name": "How it works",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        260
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Start": {
+      "main": [
+        [
+          {
+            "node": "Run Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Task": {
+      "main": [
+        [
+          {
+            "node": "Complete?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Complete?": {
+      "main": [
+        [
+          {
+            "node": "Done",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Get Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Conversation": {
+      "main": [
+        [
+          {
+            "node": "Complete?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

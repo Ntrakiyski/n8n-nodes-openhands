@@ -1,0 +1,102 @@
+{
+  "name": "OpenHands - Profiled agent with budget and confirmation limits",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0628c372-3f9e-4627-ad9c-e7be0debd73c",
+      "name": "Manual Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "conversation",
+        "operation": "runTask",
+        "task": "Plan the migration and list the risky steps.",
+        "waitSeconds": 120,
+        "agentConfig": {
+          "agentSource": "profile",
+          "agentProfileId": "REPLACE_WITH_PROFILE_ID",
+          "workspaceDir": "/workspace/demo",
+          "confirmationPolicy": "risky",
+          "riskyThreshold": "HIGH",
+          "confirmUnknown": true,
+          "maxBudgetPerRun": 2,
+          "maxIterations": 100,
+          "tagsJson": "{\"team\":\"platform\"}",
+          "advancedJson": "{\"autotitle\": false}"
+        }
+      },
+      "id": "b9289c85-ca56-4b19-a24d-af8d2ad2155e",
+      "name": "Run Task",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "1906c9f1-78fc-4fec-ad02-4313df02f48f",
+      "name": "Result",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Before running\n1. Add an **OpenHands Server API** credential named \"OpenHands Server\" (Server URL + session API key).\n2. Select it on every OpenHands node in this workflow.\n3. If you use inline LLM agents, also select an **OpenHands LLM API** credential.\n\nNo credential ids or secrets are stored in this example file.\n\nAgent profiles live on the selected server: the node sends `agent_profile_id`, never a model key. Pick the profile from the dropdown (loaded from that server). Budget, iteration limits, confirmation policy and tags are typed fields; less common start-request fields go in Advanced Start JSON, where secret-bearing keys are rejected.\n\nInline mode instead uses the OpenHands LLM API credential (api_key/base_url never appear on the node).",
+        "width": 620,
+        "height": 230
+      },
+      "id": "72745cb3-d260-47b9-a895-8679e98fe383",
+      "name": "Profiled agent",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        260
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Start": {
+      "main": [
+        [
+          {
+            "node": "Run Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Task": {
+      "main": [
+        [
+          {
+            "node": "Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

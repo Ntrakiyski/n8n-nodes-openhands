@@ -1,0 +1,217 @@
+{
+  "name": "OpenHands - Human confirmation before a risky action",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "0628c372-3f9e-4627-ad9c-e7be0debd73c",
+      "name": "Manual Start",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "conversation",
+        "operation": "runTask",
+        "task": "Delete the temporary files in /workspace/demo/tmp.",
+        "waitSeconds": 60,
+        "agentConfig": {
+          "agentSource": "inline",
+          "llmModel": "gpt-5.6",
+          "workspaceDir": "/workspace/demo",
+          "confirmationPolicy": "always"
+        }
+      },
+      "id": "b9289c85-ca56-4b19-a24d-af8d2ad2155e",
+      "name": "Run Task",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2720f838-0d76-49d5-a9ce-4ea1f6489b91",
+              "leftValue": "={{ $json.pendingInteraction.type === 'confirmation' }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "463fc86e-99cd-48bd-ade5-e4ff89b05703",
+      "name": "Needs Confirmation?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "ae11f399-df95-4fad-a2e5-24be7a061379",
+      "name": "Show Approval Task",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        700,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "interaction",
+        "operation": "respondToConfirmation",
+        "path_conversation_id": "={{ $('Run Task').item.json.conversationId }}",
+        "expectedConnectionFingerprint": "={{ $('Run Task').item.json.connectionFingerprint }}",
+        "decision": "approve",
+        "reason": "Reviewed by a human in n8n",
+        "interactionId": "={{ $('Run Task').item.json.pendingInteraction.interactionId }}",
+        "expectedPayloadHash": "={{ $('Run Task').item.json.pendingInteraction.payloadHash }}"
+      },
+      "id": "98622c08-3e05-4d1d-ae5d-8dde5d7cf4b5",
+      "name": "Respond to Confirmation",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        940,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "conversation",
+        "operation": "getConversation",
+        "path_conversation_id": "={{ $('Run Task').item.json.conversationId }}",
+        "expectedConnectionFingerprint": "={{ $('Run Task').item.json.connectionFingerprint }}"
+      },
+      "id": "8818b517-fb17-4bf6-a13b-91288c8682c7",
+      "name": "Get Conversation",
+      "type": "n8n-nodes-openhands.openHands",
+      "typeVersion": 1,
+      "position": [
+        1180,
+        -120
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "a74dd395-47ed-461a-a2f3-85e6f71fa84b",
+      "name": "No Confirmation Needed",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        700,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Before running\n1. Add an **OpenHands Server API** credential named \"OpenHands Server\" (Server URL + session API key).\n2. Select it on every OpenHands node in this workflow.\n3. If you use inline LLM agents, also select an **OpenHands LLM API** credential.\n\nNo credential ids or secrets are stored in this example file.\n\n**Show Approval Task** is where your approval channel goes (form, Slack, email, or a manual step). Only after a human says yes, **Respond to Confirmation** runs.\n\nThe node re-reads the pending action and binds the decision to connection fingerprint, conversation, interaction id and payload hash. A stale, replayed or cross-server decision fails instead of approving something else. The server itself has no conditional endpoint, so the read/check/write race is narrowed, not eliminated: keep one approver per interaction.\n\nSet the credential's Version Check to exact; the guard is only as good as the server identity.",
+        "width": 700,
+        "height": 260
+      },
+      "id": "e6652606-299a-45b9-aa1a-75b82d49e0fa",
+      "name": "Human in the loop",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        0,
+        280
+      ]
+    }
+  ],
+  "connections": {
+    "Manual Start": {
+      "main": [
+        [
+          {
+            "node": "Run Task",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Task": {
+      "main": [
+        [
+          {
+            "node": "Needs Confirmation?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Confirmation?": {
+      "main": [
+        [
+          {
+            "node": "Show Approval Task",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Confirmation Needed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Show Approval Task": {
+      "main": [
+        [
+          {
+            "node": "Respond to Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Get Conversation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

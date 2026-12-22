@@ -1,0 +1,15 @@
+services:
+  agent-server:
+    image: ghcr.io/openhands/agent-server:1.73.1-python
+    container_name: openhands-agent-server-dev
+    ports:
+      - "127.0.0.1:8000:8000"
+    environment:
+      - OH_SECRET_KEY=${OH_SECRET_KEY:-dev-only-secret-key}
+      - OH_SESSION_API_KEYS_0=${OH_SESSION_KEY:?set OH_SESSION_KEY}
+    volumes:
+      - agent-workspace:/workspace
+    restart: unless-stopped
+
+volumes:
+  agent-workspace:
