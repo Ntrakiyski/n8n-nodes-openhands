@@ -1,0 +1,29 @@
+{
+  "deployedAt": "2026-12-23T19:27:00Z",
+  "target": "n8n.gccssofia.com",
+  "host": "azure-coolify",
+  "n8nVersion": "3.0.0",
+  "package": "n8n-nodes-openhands@0.3.1",
+  "previousPackage": "n8n-nodes-openhands@0.2.0",
+  "tarballSha256": "8ed9cbbdbad58f05b6eaa6f3eb7fafcb28dab017d323ba9b1e7d05afeaa5822d",
+  "installPath": "/home/node/.n8n/nodes/node_modules/n8n-nodes-openhands (shared n8n-data volume of the main and worker containers)",
+  "containers": {
+    "main": "n8n-bu51iwuntgvmp0vpa1lcms20",
+    "worker": "n8n-worker-bu51iwuntgvmp0vpa1lcms20"
+  },
+  "reason": "The OpenHands node definition was ~700 KB of generated TypeScript because n8n expanded one parameter type per resource/operation pair; the MCP get_node_types tool could not return it. 0.3.1 uses one Operation selector with per-option displayOptions.",
+  "verification": {
+    "containersHealthy": true,
+    "installedPackageVersion": "0.3.1",
+    "mcpGetNodeTypes": {
+      "n8n-nodes-openhands.openHands": { "ok": true, "definitionChars": 52417 },
+      "n8n-nodes-openhands.openHandsTrigger": { "ok": true, "definitionChars": 2421 }
+    },
+    "mcpValidateNodeConfig": { "validRunTask": true, "unknownParametersRejected": false }
+  },
+  "rollback": {
+    "hostBackup": "/tmp/n8n-nodes-openhands-before-0.2.0.tgz",
+    "volumeBackup": "/home/node/.n8n/openhands-backup-0.2.0",
+    "steps": "Restore the 0.2.0 directory into /home/node/.n8n/nodes/node_modules/n8n-nodes-openhands and restart both n8n containers."
+  }
+}
