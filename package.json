@@ -1,6 +1,6 @@
 {
   "name": "n8n-nodes-openhands",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "OpenHands Agent Server nodes for n8n: run and manage conversations, workspaces, events and capabilities with per-node server credentials.",
   "license": "MIT",
   "homepage": "https://github.com/Ntrakiyski/n8n-nodes-openhands#readme",
