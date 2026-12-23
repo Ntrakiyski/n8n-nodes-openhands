@@ -1,0 +1,32 @@
+{
+  "deployedAt": "2026-12-23T20:58:00Z",
+  "target": "n8n.gccssofia.com",
+  "host": "azure-coolify",
+  "n8nVersion": "3.0.0",
+  "package": "n8n-nodes-openhands@0.3.2",
+  "previousPackage": "n8n-nodes-openhands@0.3.1",
+  "tarballSha256": "5c8a4958e7e4e5a8624b3da1b51fceaac595db25dbce02536d5ad56ff8dfa78a",
+  "installPath": "/home/node/.n8n/nodes/node_modules/n8n-nodes-openhands (shared n8n-data volume of the main and worker containers)",
+  "containers": {
+    "main": "n8n-bu51iwuntgvmp0vpa1lcms20",
+    "worker": "n8n-worker-bu51iwuntgvmp0vpa1lcms20"
+  },
+  "reason": "0.3.1 fixed the oversized MCP type definition by collapsing the Operation selectors, but n8n's node creator lists actions from operation properties carrying show.resource. 0.3.2 adds hidden per-resource operation metadata for the action catalog; hidden properties are stripped before the MCP definition is generated.",
+  "verification": {
+    "containersHealthy": true,
+    "installedPackageVersion": "0.3.2",
+    "mcpGetNodeTypes": {
+      "n8n-nodes-openhands.openHands": { "ok": true, "definitionChars": 52417, "containsRunTask": true }
+    },
+    "actionCatalog": {
+      "method": "n8n getNodeOperations run against the built node description",
+      "resourceGroups": 6,
+      "actions": 148
+    }
+  },
+  "rollback": {
+    "hostBackup": "/tmp/n8n-nodes-openhands-before-0.3.1.tgz",
+    "volumeBackup": "/home/node/.n8n/openhands-backup-0.3.1",
+    "steps": "Restore the 0.3.1 directory into /home/node/.n8n/nodes/node_modules/n8n-nodes-openhands and restart both n8n containers."
+  }
+}
