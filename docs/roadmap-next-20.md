@@ -9,7 +9,7 @@ Legend: **P0** = autonomy is unsafe or impossible without it, **P1** = makes aut
 "Raw op exists" means v0.1.0 can already call the endpoint; the roadmap item is the composed
 node/UX on top.
 
-## Implementation status (0.2.0)
+## Implementation status (0.3.3)
 
 All 20 items have a first implementation in this package:
 
@@ -28,7 +28,7 @@ All 20 items have a first implementation in this package:
   the compose files.
 
 Known limits of this first pass: fan-out runs many conversations on one server (n8n gives a node
-one credential); the tool node needs `unzip` in the runtime only for workspace restore; MCP OAuth
+one credential); workspace restore needs `unzip` in the runtime; MCP OAuth
 polling depends on the server's job status vocabulary; config items are documented procedures,
 not enforced server policy.
 
