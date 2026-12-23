@@ -93,7 +93,8 @@ test('backoffDelay grows exponentially and is capped', () => {
 });
 
 test('EventStream sends the auth frame on open and emits filtered, deduped events', () => {
-	const { stream, sockets, events } = harness({ kinds: ['MessageEvent'] });
+	const seen = [];
+	const { stream, sockets, events } = harness({ kinds: ['MessageEvent'], onAnyEvent: (event) => seen.push(event.id) });
 	stream.start();
 	const socket = sockets[0];
 	socket.fire('open');
@@ -103,6 +104,25 @@ test('EventStream sends the auth frame on open and emits filtered, deduped event
 	socket.emitMessage({ kind: 'ObservationEvent', id: 'e2' });
 	socket.emitMessage({ event: { kind: 'MessageEvent', id: 'e3' } });
 	assert.deepEqual(events.map((e) => e.id), ['e1', 'e3']);
+	assert.deepEqual(seen, ['e1', 'e1', 'e2', 'e3'], 'onAnyEvent sees events before kind filtering and dedupe');
+});
+
+test('EventStream awaits beforeConnect before every connect and reconnect', async () => {
+	const calls = [];
+	const { stream, sockets, timers } = harness({
+		beforeConnect: async () => {
+			calls.push('backfill');
+		},
+	});
+	stream.start();
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(calls.length, 1);
+	assert.equal(sockets.length, 1);
+	sockets[0].fire('close');
+	timers[0].fn();
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(calls.length, 2);
+	assert.equal(sockets.length, 2);
 });
 
 test('EventStream reconnects with backoff and resets attempts on open', () => {

@@ -6,6 +6,10 @@ export interface OpenHandsServerCredentialData {
 	authScheme?: 'session-api-key' | 'bearer';
 	versionCheck?: 'strict' | 'warn';
 	timeout?: number;
+	/** Optional inline-agent provider fields stored on the server credential. */
+	llmBaseUrl?: string;
+	llmApiKey?: string;
+	llmDefaultModel?: string;
 }
 
 export interface OpenHandsLlmCredentialData {
@@ -18,12 +22,13 @@ export interface OpenHandsLlmCredentialData {
 export function normalizeBaseUrl(input: string): string {
 	const trimmed = (input ?? '').trim();
 	if (!trimmed) throw new Error('OpenHands server URL is required');
-	let url: URL;
+	let url: URL | undefined;
 	try {
 		url = new URL(trimmed);
 	} catch {
-		throw new Error(`Invalid OpenHands server URL: ${trimmed}`);
+		url = undefined;
 	}
+	if (!url) throw new Error(`Invalid OpenHands server URL: ${trimmed}`);
 	if (url.protocol !== 'http:' && url.protocol !== 'https:') {
 		throw new Error(`OpenHands server URL must use http or https, received ${url.protocol}`);
 	}

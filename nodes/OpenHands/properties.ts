@@ -84,6 +84,45 @@ function hasConversationPath(op: ManifestOperation): boolean {
 	return op.pathParams.some((p) => p.name === 'conversation_id' || p.name === 'runtime_conversation_id');
 }
 
+function conversationLocatorProperty(
+	name: string,
+	displayName: string,
+	displayOptions: INodeProperties['displayOptions'],
+	required: boolean,
+	description = 'Choose a conversation from the list, or specify an ID using an expression',
+): INodeProperties {
+	return {
+		displayName,
+		name,
+		type: 'resourceLocator',
+		default: { mode: 'list', value: '' },
+		required,
+		displayOptions,
+		description,
+		modes: [
+			{
+				displayName: 'From List',
+				name: 'list',
+				type: 'list',
+				typeOptions: { searchListMethod: 'searchConversations', searchable: true },
+			},
+			{
+				displayName: 'By ID',
+				name: 'id',
+				type: 'string',
+				placeholder: 'e.g. 1a2b3c4d5e6f7a8b',
+			},
+			{
+				displayName: 'By URL',
+				name: 'url',
+				type: 'string',
+				placeholder: 'e.g. https://agent.example.com/api/conversations/1a2b3c4d5e6f7a8b',
+				extractValue: { type: 'regex', regex: /conversations\/([^/?#]+)/ },
+			},
+		],
+	};
+}
+
 function guardedFingerprintProperty(op: ManifestOperation): INodeProperties {
 	return {
 		displayName: 'Expected Connection Fingerprint',
@@ -100,6 +139,12 @@ function genericOperationProperties(op: ManifestOperation): INodeProperties[] {
 	const show = { show: { resource: [op.resource], operation: [op.operation] } };
 	const properties: INodeProperties[] = [];
 	for (const param of op.pathParams) {
+		if (param.name === 'conversation_id' || param.name === 'runtime_conversation_id') {
+			properties.push(
+				conversationLocatorProperty(`path_${param.name}`, 'Conversation Name or ID', show, true),
+			);
+			continue;
+		}
 		properties.push(paramProperty(param, `path_${param.name}`, 'path', true, { displayOptions: show }));
 	}
 	for (const param of op.queryParams.filter((p) => p.required)) {
@@ -108,10 +153,10 @@ function genericOperationProperties(op: ManifestOperation): INodeProperties[] {
 	const optionalQuery = op.queryParams.filter((p) => !p.required);
 	if (optionalQuery.length) {
 		properties.push({
-			displayName: 'Query Parameters',
+			displayName: 'Additional Query Fields',
 			name: 'queryParams',
 			type: 'collection',
-			placeholder: 'Add query parameter',
+			placeholder: 'Add query field',
 			default: {},
 			displayOptions: show,
 			options: optionalQuery.map((param) => paramProperty(param, param.name, 'query', false)),
@@ -129,10 +174,10 @@ function genericOperationProperties(op: ManifestOperation): INodeProperties[] {
 		const optionalBody = op.bodyFields.filter((f) => !f.required && !op.secretFields.includes(f.name));
 		if (optionalBody.length) {
 			properties.push({
-				displayName: 'Body Fields',
+				displayName: 'Additional Fields',
 				name: 'bodyFields',
 				type: 'collection',
-				placeholder: 'Add body field',
+				placeholder: 'Add field',
 				default: {},
 				displayOptions: show,
 				options: optionalBody.map((field) => paramProperty(field, field.name, 'body', false)),
@@ -245,14 +290,13 @@ export function runTaskProperties(): INodeProperties[] {
 			displayOptions: show,
 			description: 'The message sent to the agent',
 		},
-		{
-			displayName: 'Conversation ID',
-			name: 'path_conversation_id',
-			type: 'string',
-			default: '',
-			displayOptions: show,
-			description: 'Optional existing conversation to continue. Leave empty to create a new one with the Agent settings.',
-		},
+		conversationLocatorProperty(
+			'path_conversation_id',
+			'Conversation Name or ID',
+			show,
+			false,
+			'Optional existing conversation to continue. Leave empty to create a new one with the Agent settings.',
+		),
 		{
 			displayName: 'Wait Seconds',
 			name: 'waitSeconds',
@@ -269,6 +313,14 @@ export function runTaskProperties(): INodeProperties[] {
 			default: false,
 			displayOptions: show,
 			description: 'Whether to return right after starting the run instead of waiting',
+		},
+		{
+			displayName: 'Expected Connection Fingerprint',
+			name: 'expectedConnectionFingerprint',
+			type: 'string',
+			default: '',
+			displayOptions: show,
+			description: 'Optional. Fail if this node is connected to a different OpenHands server or credential than the one that produced the conversation ID.',
 		},
 		...agentBuilderProperties().map((property) => ({
 			...property,
@@ -299,7 +351,7 @@ export function guardedConfirmationProperties(): INodeProperties[] {
 			type: 'string',
 			default: '',
 			displayOptions: show,
-			description: 'Optional expected action event id. When set, the pending interaction must match it.',
+			description: 'Optional expected action event ID. When set, the pending interaction must match it.',
 		},
 		{
 			displayName: 'Expected Payload Hash',
@@ -322,7 +374,7 @@ export function guardedAskUserProperties(): INodeProperties[] {
 			default: '',
 			required: true,
 			displayOptions: show,
-			description: 'The pending ask id (tool call id of the ask_user action)',
+			description: 'The pending ask ID (tool call ID of the ask_user action)',
 		},
 		{ displayName: 'Option Index', name: 'optionIndex', type: 'number', default: 0, displayOptions: show },
 		{ displayName: 'Text', name: 'text', type: 'string', default: '', displayOptions: show },
@@ -387,15 +439,36 @@ export function buildNodeProperties(): INodeProperties[] {
 			type: 'options',
 			noDataExpression: true,
 			displayOptions: { show: { resource: [resource] } },
-			default: operations[0].operation,
+			default: `${operations[0].operation}`,
 			options: operations.map(operationDisplay),
 		});
 		for (const op of operations) {
 			if ('id' in op) properties.push(...genericOperationProperties(op));
-			else if (op.operation === 'runTask') properties.push(...[]);
 		}
 	}
 	properties.push(...runTaskProperties());
 	properties.push(...AUTONOMY_UI);
+	properties.push({
+		displayName: 'Output',
+		name: 'outputMode',
+		type: 'options',
+		default: 'raw',
+		noDataExpression: true,
+		options: [
+			{ name: 'Raw', value: 'raw', description: 'Return the response exactly as the server sent it' },
+			{ name: 'Selected Fields', value: 'selected', description: 'Return only the top-level fields you list' },
+			{ name: 'Simplified', value: 'simplified', description: 'Flatten nested objects and keep a compact set of fields' },
+		],
+		description: 'How much of the response to return. Defaults to Raw.',
+	});
+	properties.push({
+		displayName: 'Selected Fields',
+		name: 'selectedFields',
+		type: 'string',
+		default: '',
+		placeholder: 'e.g. id,name,status',
+		displayOptions: { show: { outputMode: ['selected'] } },
+		description: 'Comma-separated top-level fields to keep in each output item',
+	});
 	return properties;
 }

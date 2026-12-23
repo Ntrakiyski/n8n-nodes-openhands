@@ -1,5 +1,24 @@
 import { createHash } from 'node:crypto';
+import { sleep } from 'n8n-workflow';
 import { normalizeBaseUrl } from '../OpenHands/connection';
+
+function scheduleTimer(fn: () => void, ms: number): unknown {
+	const controller = new AbortController();
+	void sleep(ms, controller.signal)
+		.then(() => {
+			if (!controller.signal.aborted) fn();
+		})
+		.catch(() => {
+			// cancelled by stop() or flushNow()
+		});
+	return controller;
+}
+
+function cancelTimer(handle: unknown): void {
+	if (handle && typeof (handle as AbortController).abort === 'function') {
+		(handle as AbortController).abort();
+	}
+}
 
 export interface SocketLike {
 	send(data: string): void;
@@ -16,6 +35,10 @@ export interface EventStreamOptions {
 	maxAttempts?: number;
 	createSocket: (url: string) => SocketLike;
 	onEvent: (event: Record<string, unknown>) => void;
+	/** Called for every event before kind filtering, for example to advance a cursor. */
+	onAnyEvent?: (event: Record<string, unknown>) => void;
+	/** Awaited before each (re)connect, for example to backfill missed events. */
+	beforeConnect?: () => Promise<void>;
 	/** Optional shared dedupe window (for example to dedupe backfilled REST events with live socket events). */
 	dedupe?: DedupeWindow;
 	onLog?: (message: string) => void;
@@ -100,8 +123,8 @@ export class EventStream {
 
 	constructor(private readonly options: EventStreamOptions) {
 		this.dedupe = options.dedupe ?? new DedupeWindow(options.dedupeWindow ?? 1000);
-		this.delay = options.setTimeoutFn ?? ((fn, ms) => setTimeout(fn, ms));
-		this.clear = options.clearTimeoutFn ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+		this.delay = options.setTimeoutFn ?? scheduleTimer;
+		this.clear = options.clearTimeoutFn ?? cancelTimer;
 	}
 
 	get attempts(): number {
@@ -113,8 +136,9 @@ export class EventStream {
 	}
 
 	start(): void {
+		if (this.socket !== undefined || this.timer !== undefined) return;
 		this.stopped = false;
-		this.connect();
+		void this.connect();
 	}
 
 	stop(): void {
@@ -132,7 +156,15 @@ export class EventStream {
 		}
 	}
 
-	private connect(): void {
+	private async connect(): Promise<void> {
+		if (this.stopped) return;
+		if (this.options.beforeConnect) {
+			try {
+				await this.options.beforeConnect();
+			} catch (error) {
+				this.options.onLog?.(`OpenHands trigger: pre-connect step failed: ${(error as Error).message}`);
+			}
+		}
 		if (this.stopped) return;
 		let socket: SocketLike;
 		try {
@@ -156,6 +188,7 @@ export class EventStream {
 			}
 			const event = extractEvent(parsed);
 			if (!event) return;
+			this.options.onAnyEvent?.(event);
 			const kind = typeof event.kind === 'string' ? event.kind : '';
 			const kinds = this.options.kinds ?? [];
 			if (kinds.length && !kinds.includes(kind)) return;
@@ -186,7 +219,7 @@ export class EventStream {
 		const delayMs = (this.options.backoffMs ?? backoffDelay)(this.attemptCount);
 		this.timer = this.delay(() => {
 			this.timer = undefined;
-			this.connect();
+			void this.connect();
 		}, delayMs);
 	}
 }
@@ -229,13 +262,13 @@ export class EventBatcher {
 
 	private arm(): void {
 		if (this.timer !== undefined || this.options.windowMs <= 0) return;
-		const setTimer = this.options.setTimeoutFn ?? ((fn, ms) => setTimeout(fn, ms));
+		const setTimer = this.options.setTimeoutFn ?? scheduleTimer;
 		this.timer = setTimer(() => this.flushNow(), this.options.windowMs);
 	}
 
 	flushNow(): void {
 		if (this.timer !== undefined) {
-			const clearTimer = this.options.clearTimeoutFn ?? ((handle) => clearTimeout(handle as ReturnType<typeof setTimeout>));
+			const clearTimer = this.options.clearTimeoutFn ?? cancelTimer;
 			clearTimer(this.timer);
 			this.timer = undefined;
 		}

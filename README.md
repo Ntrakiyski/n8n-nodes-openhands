@@ -12,7 +12,6 @@ stays the execution engine; this package only talks to its REST API and event so
 - **OpenHands Trigger** node: one authenticated, reconnecting WebSocket per conversation, with
   several conversations per node, event filters, batching, bounded deduplication and
   resume-from-cursor backfill.
-- **OpenHands Tool** node: lets an n8n AI Agent delegate subtasks to OpenHands.
 - **Per-node connections**: every node/trigger uses only the `OpenHands Server API` credential
   selected on it. There is no global default server, URL override or fallback.
 
@@ -24,13 +23,12 @@ autonomous agentic solution.
 
 ## Capabilities in n8n (v0.2.0)
 
-Three node types are installed at once:
+Two node types are installed at once:
 
 | Node | What it gives a workflow |
 | --- | --- |
 | **OpenHands** | 133 REST operations (server, conversation, interaction, events, workspace, capabilities) plus 19 high-level operations: Run Task, Run Task (Autonomous), Fan Out Tasks, Orchestrate Sub-Agents, Drive Goal, Pending Interactions Inbox, Resolve Interactions (Batch), MCP OAuth Flow, Secrets Key Ring, Skills Library, Model Router Admin, Trajectory Analyzer, Workspace Snapshot/Restore, Git Review Packet, Health & Route Check, Start Conversation, Respond to Confirmation, Answer Ask User, Switch LLM |
 | **OpenHands Trigger** | Streams events from one or many conversations over authenticated WebSockets with batching, dedupe and resume-from-cursor backfill |
-| **OpenHands Tool** | Makes OpenHands available as a tool to an n8n AI Agent, so the agent can delegate real coding work |
 
 The [next-20 roadmap](docs/roadmap-next-20.md) is implemented in this version: autonomous runner,
 fan-out, sub-agent orchestration, goal driver, human inbox, guarded batch resolution, MCP OAuth,
@@ -61,9 +59,9 @@ npm pack
 Then, with the name of your n8n container:
 
 ```sh
-docker cp n8n-nodes-openhands-0.1.0.tgz <n8n-container>:/tmp/
+docker cp n8n-nodes-openhands-0.2.0.tgz <n8n-container>:/tmp/
 docker exec <n8n-container> sh -c \
-  'cd /home/node/.n8n/nodes && npm install --omit=dev --legacy-peer-deps --no-audit --no-fund /tmp/n8n-nodes-openhands-0.1.0.tgz'
+  'cd /home/node/.n8n/nodes && npm install --omit=dev --legacy-peer-deps --no-audit --no-fund /tmp/n8n-nodes-openhands-0.2.0.tgz'
 docker restart <n8n-container>
 ```
 

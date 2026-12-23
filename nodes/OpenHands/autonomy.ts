@@ -7,7 +7,6 @@ import {
 	asJsonText,
 	assertFingerprint,
 	clampNumber,
-	detectPending,
 	finalResponseOf,
 	getAgentConfig,
 	getConversationInfo,
@@ -20,11 +19,11 @@ import {
 	waitForRun,
 } from './core';
 import type { SpecialOperation } from './core';
-import { findPendingAskUser, findPendingConfirmation, normalizeExecutionState } from './state';
+import { findPendingAskUser, findPendingConfirmation, lastAssistantMessage, normalizeExecutionState } from './state';
 import type { EventLike } from './state';
 import { normalizeBaseUrl } from './connection';
 import type { OpenHandsServerCredentialData } from './connection';
-import { buildAuthHeaders } from './transport';
+import { redactValue } from './transport';
 import type { OpenHandsTransport } from './transport';
 
 // ---------------------------------------------------------------------------
@@ -156,12 +155,24 @@ const param = (ctx: IExecuteFunctions, index: number, name: string, fallback: un
 
 const show = (resource: string, operation: string) => ({ show: { resource: [resource], operation: [operation] } });
 
+function fingerprintField(resource: string, operation: string): INodeProperties {
+	return {
+		displayName: 'Expected Connection Fingerprint',
+		name: 'expectedConnectionFingerprint',
+		type: 'string',
+		default: '',
+		description: 'Optional. Fail if this node is connected to a different OpenHands server or credential than the one that produced the ID.',
+		displayOptions: show(resource, operation),
+	};
+}
+
 function taskFields(operation: string, extra: INodeProperties[]): INodeProperties[] {
 	return [
 		{ displayName: 'Task', name: 'task', type: 'string', typeOptions: { rows: 3 }, default: '', required: true, displayOptions: show('conversation', operation) },
 		{ displayName: 'Conversation ID', name: 'path_conversation_id', type: 'string', default: '', description: 'Optional existing conversation. Empty starts a new one from the Agent settings.', displayOptions: show('conversation', operation) },
 		...extra,
 		...agentBuilderProperties().map((property) => ({ ...property, displayOptions: show('conversation', operation) })),
+		fingerprintField('conversation', operation),
 	];
 }
 
@@ -169,6 +180,7 @@ function conversationFields(resource: string, operation: string, extra: INodePro
 	return [
 		{ displayName: 'Conversation ID', name: 'path_conversation_id', type: 'string', default: '', required: true, displayOptions: show(resource, operation) },
 		...extra.map((property) => ({ ...property, displayOptions: property.displayOptions ?? show(resource, operation) })),
+		fingerprintField(resource, operation),
 	];
 }
 
@@ -217,12 +229,12 @@ export const AUTONOMY_UI: INodeProperties[] = [
 		default: 'all',
 		options: [
 			{ name: 'All Active Conversations', value: 'all' },
-			{ name: 'Waiting for Confirmation', value: 'waiting_for_confirmation' },
-			{ name: 'Running', value: 'running' },
-			{ name: 'Paused', value: 'paused' },
+			{ name: 'Error', value: 'error' },
 			{ name: 'Finished', value: 'finished' },
 			{ name: 'Idle', value: 'idle' },
-			{ name: 'Error', value: 'error' },
+			{ name: 'Paused', value: 'paused' },
+			{ name: 'Running', value: 'running' },
+			{ name: 'Waiting for Confirmation', value: 'waiting_for_confirmation' },
 		],
 		displayOptions: show('interaction', 'pendingInbox'),
 	},
@@ -241,20 +253,21 @@ export const AUTONOMY_UI: INodeProperties[] = [
 				displayName: 'Decision',
 				name: 'decision',
 				values: [
+					{ displayName: 'Ask ID', name: 'askId', type: 'string', default: '' },
 					{ displayName: 'Conversation ID', name: 'conversationId', type: 'string', default: '' },
-					{ displayName: 'Kind', name: 'kind', type: 'options', default: 'confirmation', options: [{ name: 'Confirmation', value: 'confirmation' }, { name: 'Ask User', value: 'ask_user' }] },
 					{ displayName: 'Decision', name: 'decision', type: 'options', default: 'approve', options: [{ name: 'Approve', value: 'approve' }, { name: 'Reject', value: 'reject' }] },
 					{ displayName: 'Expected Fingerprint', name: 'expectedFingerprint', type: 'string', default: '' },
-					{ displayName: 'Interaction ID', name: 'interactionId', type: 'string', default: '' },
 					{ displayName: 'Expected Payload Hash', name: 'expectedPayloadHash', type: 'string', default: '' },
-					{ displayName: 'Ask ID', name: 'askId', type: 'string', default: '' },
+					{ displayName: 'Interaction ID', name: 'interactionId', type: 'string', default: '' },
+					{ displayName: 'Kind', name: 'kind', type: 'options', default: 'confirmation', options: [{ name: 'Confirmation', value: 'confirmation' }, { name: 'Ask User', value: 'ask_user' }] },
 					{ displayName: 'Option Index', name: 'optionIndex', type: 'number', default: 0 },
-					{ displayName: 'Text', name: 'text', type: 'string', default: '' },
 					{ displayName: 'Reason', name: 'reason', type: 'string', default: '' },
+					{ displayName: 'Text', name: 'text', type: 'string', default: '' },
 				],
 			},
 		],
 	},
+	fingerprintField('interaction', 'resolveBatch'),
 	// capabilities.mcpOauthFlow
 	{
 		displayName: 'Action',
@@ -269,7 +282,7 @@ export const AUTONOMY_UI: INodeProperties[] = [
 		],
 		displayOptions: show('capabilities', 'mcpOauthFlow'),
 	},
-	{ displayName: 'MCP Server Config (JSON)', name: 'mcpServerJson', type: 'json', default: '{}', displayOptions: { show: { resource: ['capabilities'], operation: ['mcpOauthFlow'], mcpAction: ['test', 'start'] } }, description: 'The MCP server definition (url/command/headers/env) as the Agent Server expects it' },
+	{ displayName: 'MCP Server Config (JSON)', name: 'mcpServerJson', type: 'json', default: '{}', displayOptions: { show: { resource: ['capabilities'], operation: ['mcpOauthFlow'], mcpAction: ['test', 'start'] } }, description: 'The MCP server definition (URL/command/headers/env) as the Agent Server expects it' },
 	{ displayName: 'Name', name: 'mcpServerName', type: 'string', default: 'n8n-mcp', displayOptions: { show: { resource: ['capabilities'], operation: ['mcpOauthFlow'], mcpAction: ['test', 'start'] } } },
 	{ displayName: 'Timeout (Seconds)', name: 'mcpTimeout', type: 'number', default: 15, displayOptions: { show: { resource: ['capabilities'], operation: ['mcpOauthFlow'], mcpAction: ['test', 'start'] } } },
 	{ displayName: 'Callback Base URL', name: 'callbackBaseUrl', type: 'string', default: '', displayOptions: { show: { resource: ['capabilities'], operation: ['mcpOauthFlow'], mcpAction: ['start'] } } },
@@ -278,11 +291,11 @@ export const AUTONOMY_UI: INodeProperties[] = [
 	{ displayName: 'Wait Seconds', name: 'waitSeconds', type: 'number', default: 60, displayOptions: { show: { resource: ['capabilities'], operation: ['mcpOauthFlow'], mcpAction: ['poll'] } } },
 	// capabilities.secretsKeyRing
 	{ displayName: 'Action', name: 'secretAction', type: 'options', default: 'list', options: [{ name: 'List Names', value: 'list' }, { name: 'Create / Replace', value: 'create' }, { name: 'Delete', value: 'delete' }], displayOptions: show('capabilities', 'secretsKeyRing') },
-	{ displayName: 'Name', name: 'secretName', type: 'string', default: '', displayOptions: { show: { resource: ['capabilities'], operation: ['secretsKeyRing'], secretAction: ['create', 'delete'] } } },
+	{ displayName: 'Name', name: 'keyName', type: 'string', default: '', displayOptions: { show: { resource: ['capabilities'], operation: ['secretsKeyRing'], secretAction: ['create', 'delete'] } } },
 	{ displayName: 'Value', name: 'secretValue', type: 'string', typeOptions: { password: true }, default: '', displayOptions: { show: { resource: ['capabilities'], operation: ['secretsKeyRing'], secretAction: ['create'] } }, description: 'Never returned by the node' },
-	{ displayName: 'Description', name: 'secretDescription', type: 'string', default: '', displayOptions: { show: { resource: ['capabilities'], operation: ['secretsKeyRing'], secretAction: ['create'] } } },
+	{ displayName: 'Description', name: 'keyDescription', type: 'string', default: '', displayOptions: { show: { resource: ['capabilities'], operation: ['secretsKeyRing'], secretAction: ['create'] } } },
 	// capabilities.skillsLibrary
-	{ displayName: 'Action', name: 'skillAction', type: 'options', default: 'catalog', options: [{ name: 'Catalog', value: 'catalog' }, { name: 'Installed', value: 'installed' }, { name: 'Get Installed Skill', value: 'get' }, { name: 'Install', value: 'install' }, { name: 'Enable', value: 'enable' }, { name: 'Disable', value: 'disable' }, { name: 'Uninstall', value: 'uninstall' }, { name: 'Sync', value: 'sync' }], displayOptions: show('capabilities', 'skillsLibrary') },
+	{ displayName: 'Action', name: 'skillAction', type: 'options', default: 'catalog', options: [{ name: 'Catalog', value: 'catalog' }, { name: 'Disable', value: 'disable' }, { name: 'Enable', value: 'enable' }, { name: 'Get Installed Skill', value: 'get' }, { name: 'Install', value: 'install' }, { name: 'Installed', value: 'installed' }, { name: 'Sync', value: 'sync' }, { name: 'Uninstall', value: 'uninstall' }], displayOptions: show('capabilities', 'skillsLibrary') },
 	{ displayName: 'Skill Name', name: 'skillName', type: 'string', default: '', displayOptions: { show: { resource: ['capabilities'], operation: ['skillsLibrary'], skillAction: ['get', 'enable', 'disable', 'uninstall'] } } },
 	{ displayName: 'Source', name: 'skillSource', type: 'string', default: '', displayOptions: { show: { resource: ['capabilities'], operation: ['skillsLibrary'], skillAction: ['install'] } }, description: 'Git URL or marketplace source' },
 	{ displayName: 'Ref', name: 'skillRef', type: 'string', default: '', displayOptions: { show: { resource: ['capabilities'], operation: ['skillsLibrary'], skillAction: ['install'] } } },
@@ -333,6 +346,10 @@ async function runTaskAuto(ctx: IExecuteFunctions, transport: OpenHandsTransport
 async function fanOut(ctx: IExecuteFunctions, transport: OpenHandsTransport, index: number): Promise<INodeExecutionData[]> {
 	const tasks = parseLines(String(param(ctx, index, 'tasks', '')));
 	if (!tasks.length) throw new NodeOperationError(ctx.getNode(), 'At least one task line is required');
+	const MAX_FANOUT_TASKS = 100;
+	if (tasks.length > MAX_FANOUT_TASKS) {
+		throw new NodeOperationError(ctx.getNode(), `Fan out is limited to ${MAX_FANOUT_TASKS} tasks, received ${tasks.length}`);
+	}
 	const concurrency = clampNumber(param(ctx, index, 'concurrency', 3), 1, 10, 3);
 	const waitSeconds = clampNumber(param(ctx, index, 'waitSeconds', 120), 0, 300, 120);
 	const pollIntervalSeconds = clampNumber(param(ctx, index, 'pollIntervalSeconds', 3), 1, 30, 3);
@@ -383,6 +400,7 @@ async function fanOut(ctx: IExecuteFunctions, transport: OpenHandsTransport, ind
 }
 
 async function subAgentOrchestrate(ctx: IExecuteFunctions, transport: OpenHandsTransport, index: number): Promise<INodeExecutionData[]> {
+	assertFingerprint(ctx, transport, index);
 	const parentId = String(param(ctx, index, 'path_conversation_id', ''));
 	const tasks = parseLines(String(param(ctx, index, 'tasks', '')));
 	if (!tasks.length) throw new NodeOperationError(ctx.getNode(), 'At least one child task line is required');
@@ -434,8 +452,23 @@ async function subAgentOrchestrate(ctx: IExecuteFunctions, transport: OpenHandsT
 }
 
 async function goalDrive(ctx: IExecuteFunctions, transport: OpenHandsTransport, index: number): Promise<INodeExecutionData[]> {
+	assertFingerprint(ctx, transport, index);
 	const conversationId = String(param(ctx, index, 'path_conversation_id', ''));
 	const action = String(param(ctx, index, 'goalAction', 'start'));
+	if (action === 'status') {
+		const info = await getConversationInfo(transport, conversationId);
+		return [
+			{
+				json: {
+					action,
+					conversationId,
+					rawStatus: info.execution_status as string,
+					state: normalizeExecutionState(String(info.execution_status ?? '')).state,
+					goal: (info.goal ?? null) as IDataObject | null,
+				} as IDataObject,
+			},
+		];
+	}
 	let result: unknown = null;
 	if (action === 'start') {
 		result = await transport.requestJson(manifestOperation('conversation', 'startGoal'), {
@@ -598,14 +631,18 @@ async function mcpOauthFlow(ctx: IExecuteFunctions, transport: OpenHandsTranspor
 	const waitSeconds = clampNumber(param(ctx, index, 'waitSeconds', 60), 0, 300, 60);
 	const deadline = Date.now() + waitSeconds * 1000;
 	let status: Record<string, unknown> = {};
+	let waitExhausted = false;
 	for (;;) {
 		status = (await transport.requestJson(manifestOperation('capabilities', 'getMcpOauthStatus'), { path: { job_id: jobId } })) as Record<string, unknown>;
 		const state = String(status.status ?? status.state ?? '').toLowerCase();
 		if (['completed', 'complete', 'done', 'success', 'failed', 'error', 'cancelled'].includes(state)) break;
-		if (Date.now() >= deadline) break;
-		await sleep(3000);
+		if (waitSeconds === 0 || Date.now() >= deadline) {
+			waitExhausted = true;
+			break;
+		}
+		await sleep(Math.min(3000, Math.max(deadline - Date.now(), 250)));
 	}
-	return [{ json: { action, jobId, status, waitExhausted: Date.now() >= deadline } }];
+	return [{ json: { action, jobId, status, waitExhausted } }];
 }
 
 async function secretsKeyRing(ctx: IExecuteFunctions, transport: OpenHandsTransport, index: number): Promise<INodeExecutionData[]> {
@@ -614,7 +651,7 @@ async function secretsKeyRing(ctx: IExecuteFunctions, transport: OpenHandsTransp
 		const result = (await transport.requestJson(manifestOperation('capabilities', 'listSecrets'))) as { secrets?: Array<{ name: string; description?: string }> };
 		return [{ json: { action, secrets: (result.secrets ?? []).map((secret) => ({ name: secret.name, description: secret.description ?? null })) } as IDataObject }];
 	}
-	const name = String(param(ctx, index, 'secretName', ''));
+	const name = String(param(ctx, index, 'keyName', '') || param(ctx, index, 'secretName', ''));
 	if (!name) throw new NodeOperationError(ctx.getNode(), 'Secret name is required');
 	if (action === 'delete') {
 		const result = await transport.requestJson(manifestOperation('capabilities', 'deleteSecret'), { path: { name } });
@@ -623,9 +660,10 @@ async function secretsKeyRing(ctx: IExecuteFunctions, transport: OpenHandsTransp
 	const value = String(param(ctx, index, 'secretValue', ''));
 	if (!value) throw new NodeOperationError(ctx.getNode(), 'Secret value is required');
 	const result = await transport.requestJson(manifestOperation('capabilities', 'createSecret'), {
-		body: { name, value, description: String(param(ctx, index, 'secretDescription', '')) || null },
+		body: { name, value, description: String(param(ctx, index, 'keyDescription', '') || param(ctx, index, 'secretDescription', '')) || null },
 	});
-	return [{ json: { action: 'create', name, created: true, result: JSON.stringify(result).includes(name) ? 'ok' : result } }];
+	// The server should never echo the value, but never let it reach workflow output.
+	return [{ json: { action: 'create', name, created: true, result: redactValue(result, [value]) } }];
 }
 
 async function skillsLibrary(ctx: IExecuteFunctions, transport: OpenHandsTransport, index: number): Promise<INodeExecutionData[]> {
@@ -650,6 +688,7 @@ async function skillsLibrary(ctx: IExecuteFunctions, transport: OpenHandsTranspo
 }
 
 async function modelRouterAdmin(ctx: IExecuteFunctions, transport: OpenHandsTransport, index: number): Promise<INodeExecutionData[]> {
+	assertFingerprint(ctx, transport, index);
 	const conversationId = String(param(ctx, index, 'path_conversation_id', ''));
 	const action = String(param(ctx, index, 'routerAction', 'get'));
 	if (action === 'get') {
@@ -673,14 +712,17 @@ async function modelRouterAdmin(ctx: IExecuteFunctions, transport: OpenHandsTran
 }
 
 async function trajectoryAnalyzer(ctx: IExecuteFunctions, transport: OpenHandsTransport, index: number): Promise<INodeExecutionData[]> {
+	assertFingerprint(ctx, transport, index);
 	const conversationId = String(param(ctx, index, 'path_conversation_id', ''));
 	const maxPages = clampNumber(param(ctx, index, 'maxEventPages', 5), 1, 20, 5);
 	const info = await getConversationInfo(transport, conversationId);
 	const searchOp = manifestOperation('events', 'searchEvents');
 	const events: EventLike[] = [];
 	let pageId: string | undefined;
+	let pagesFetched = 0;
 	for (let page = 0; page < maxPages; page++) {
 		const response = (await transport.requestJson(searchOp, { path: { conversation_id: conversationId }, query: { limit: 100, ...(pageId ? { page_id: pageId } : {}) } })) as { items?: EventLike[]; next_page_id?: string | null };
+		pagesFetched += 1;
 		events.push(...(response.items ?? []));
 		pageId = response.next_page_id ?? undefined;
 		if (!pageId) break;
@@ -693,15 +735,12 @@ async function trajectoryAnalyzer(ctx: IExecuteFunctions, transport: OpenHandsTr
 		rawStatus: info.execution_status as string,
 		state: normalizeExecutionState(String(info.execution_status ?? '')).state,
 		stats: (info.stats ?? null) as IDataObject | null,
-		lastAssistantMessage: (await (async () => {
-			const { lastAssistantMessage } = await import('./state');
-			return lastAssistantMessage(events);
-		})()),
+		lastAssistantMessage: lastAssistantMessage(events),
 		analysis: analysis as unknown as IDataObject,
-		pagesFetched: Math.min(maxPages, Math.ceil(events.length / 100) || 1),
+		pagesFetched,
 	} as IDataObject;
 	const output: INodeExecutionData[] = [{ json }];
-	if (Boolean(param(ctx, index, 'includeTrajectory', false))) {
+	if (param(ctx, index, 'includeTrajectory', false)) {
 		const file = await transport.requestBinary(manifestOperation('workspace', 'downloadTrajectory'), { path: { conversation_id: conversationId } });
 		const binaryPropertyName = String(param(ctx, index, 'binaryPropertyName', 'data'));
 		const binary = await ctx.helpers.prepareBinaryData(file.data, file.fileName ?? `trajectory-${conversationId}.zip`, file.mimeType);
@@ -711,6 +750,7 @@ async function trajectoryAnalyzer(ctx: IExecuteFunctions, transport: OpenHandsTr
 }
 
 async function workspaceSnapshot(ctx: IExecuteFunctions, transport: OpenHandsTransport, index: number): Promise<INodeExecutionData[]> {
+	assertFingerprint(ctx, transport, index);
 	const conversationId = String(param(ctx, index, 'path_conversation_id', ''));
 	const action = String(param(ctx, index, 'snapshotAction', 'snapshot'));
 	if (action === 'snapshot') {
@@ -740,6 +780,7 @@ async function workspaceSnapshot(ctx: IExecuteFunctions, transport: OpenHandsTra
 }
 
 async function gitReview(ctx: IExecuteFunctions, transport: OpenHandsTransport, index: number): Promise<INodeExecutionData[]> {
+	assertFingerprint(ctx, transport, index);
 	const conversationId = String(param(ctx, index, 'path_conversation_id', ''));
 	const repoPath = String(param(ctx, index, 'gitPath', '/workspace'));
 	const parts: Record<string, unknown> = {};
@@ -764,14 +805,22 @@ async function gitReview(ctx: IExecuteFunctions, transport: OpenHandsTransport, 
 	return [{ json: { conversationId, repoPath, connectionFingerprint: transport.fingerprint, ...parts } as IDataObject }];
 }
 
-async function healthRoute(ctx: IExecuteFunctions, transport: OpenHandsTransport, index: number): Promise<INodeExecutionData[]> {
+/** `/api/conversations/count` returns a bare integer; tolerate wrapped bodies too. */
+export function conversationCount(body: unknown): number | null {
+	if (typeof body === 'number') return body;
+	if (body && typeof body === 'object' && typeof (body as { count?: unknown }).count === 'number') {
+		return (body as { count: number }).count;
+	}
+	return null;
+}
+
+async function healthRoute(ctx: IExecuteFunctions, transport: OpenHandsTransport): Promise<INodeExecutionData[]> {
 	const credential = (await ctx.getCredentials('openhandsServerApi')) as unknown as OpenHandsServerCredentialData;
 	const baseUrl = normalizeBaseUrl(credential.baseUrl);
-	const headers = { ...buildAuthHeaders(credential), Accept: 'application/json' };
 	const get = async (url: string): Promise<{ ok: boolean; ms: number; body?: unknown; error?: string }> => {
 		const started = Date.now();
 		try {
-			const body = await ctx.helpers.httpRequest({ url, headers, json: true, timeout: 15000 });
+			const body = await ctx.helpers.httpRequestWithAuthentication.call(ctx, 'openhandsServerApi', { url, json: true, timeout: 15000 });
 			return { ok: true, ms: Date.now() - started, body };
 		} catch (error) {
 			return { ok: false, ms: Date.now() - started, error: (error as Error).message };
@@ -795,7 +844,7 @@ async function healthRoute(ctx: IExecuteFunctions, transport: OpenHandsTransport
 				version,
 				pinnedVersion: CONTRACT_VERSION,
 				pinned,
-				conversations: (count.body as { count?: number } | undefined)?.count ?? null,
+				conversations: conversationCount(count.body),
 				latencyMs: { health: health.ms, serverInfo: info.ms, count: count.ms },
 				errors: { health: health.error ?? null, serverInfo: info.error ?? null, count: count.error ?? null },
 				recommendation,
@@ -840,6 +889,6 @@ export async function executeAutonomy(
 			default: return undefined;
 		}
 	}
-	if (resource === 'server' && operation === 'healthRoute') return run(() => healthRoute(ctx, transport, index));
+	if (resource === 'server' && operation === 'healthRoute') return run(() => healthRoute(ctx, transport));
 	return undefined;
 }

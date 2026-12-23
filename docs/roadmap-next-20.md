@@ -22,7 +22,7 @@ All 20 items have a first implementation in this package:
   per-conversation dedupe.
 - **9, 10, 12, 14, 15, 16** - `MCP OAuth Flow`, `Secrets Key Ring`, `Skills Library`,
   `Trajectory Analyzer`, `Git Review Packet`, `Model Router Admin`.
-- **11** - `OpenHands Tool` node (AI Agent tool output, `@langchain/core` pinned to n8n's 1.2.8).
+- **11** - ~~`OpenHands Tool` node~~ (removed: it required a second `@langchain/core`; n8n's own LangChain install is left untouched).
 - **13** - `Workspace Snapshot / Restore`.
 - **17-20** - [production-baseline.md](production-baseline.md), `scripts/configure-server.mjs` and
   the compose files.

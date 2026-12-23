@@ -40,17 +40,24 @@ export function assertNoSecretKeys(value: unknown, secrets: string[] = [], path 
 	}
 }
 
+function parseJsonText(text: string, message: string): unknown {
+	let parsed: unknown;
+	let parseFailure: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch (error) {
+		parseFailure = error;
+	}
+	if (parseFailure) throw new Error(`${message}: ${(parseFailure as Error).message}`);
+	return parsed;
+}
+
 export function parseAdvancedJson(
 	text: string | undefined,
 	options: AdvancedJsonOptions,
 ): Record<string, unknown> | undefined {
 	if (!text || !text.trim()) return undefined;
-	let parsed: unknown;
-	try {
-		parsed = JSON.parse(text);
-	} catch (error) {
-		throw new Error(`Advanced JSON is invalid: ${(error as Error).message}`);
-	}
+	const parsed = parseJsonText(text, 'Advanced JSON is invalid');
 	if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
 		throw new Error('Advanced JSON must be a JSON object');
 	}
@@ -99,6 +106,7 @@ export interface AgentBuilderValues {
 	llmModel?: string;
 	llmAdvancedJson?: string;
 	tools?: string[];
+	toolSpecs?: Array<{ name: string; params?: Record<string, unknown> }>;
 	systemPrompt?: string;
 	agentExtraJson?: string;
 	mcpConfigJson?: string;
@@ -167,11 +175,7 @@ export function buildStartPayload(
 	if (values.maxIterations !== undefined) typed.max_iterations = values.maxIterations;
 	if (values.titleLlmProfile) typed.title_llm_profile = values.titleLlmProfile;
 	if (values.tagsJson?.trim()) {
-		try {
-			typed.tags = JSON.parse(values.tagsJson);
-		} catch (error) {
-			throw new Error(`Tags must be valid JSON: ${(error as Error).message}`);
-		}
+		typed.tags = parseJsonText(values.tagsJson, 'Tags must be valid JSON');
 	}
 
 	let agent: Record<string, unknown> | undefined;
@@ -194,22 +198,19 @@ export function buildStartPayload(
 			Object.assign(llm, llmExtra);
 		}
 		agent = { llm };
-		if (values.tools?.length) agent.tools = values.tools.map((name) => ({ name, params: {} }));
+		const toolSpecs = values.toolSpecs?.length
+			? values.toolSpecs
+			: (values.tools ?? []).map((name) => ({ name, params: {} }));
+		const usableTools = toolSpecs.filter((spec) => spec.name);
+		if (usableTools.length) {
+			agent.tools = usableTools.map((spec) => ({ name: spec.name, params: spec.params ?? {} }));
+		}
 		if (values.systemPrompt?.trim()) agent.system_prompt = values.systemPrompt;
 		if (values.mcpConfigJson?.trim()) {
-			try {
-				agent.mcp_config = JSON.parse(values.mcpConfigJson);
-			} catch (error) {
-				throw new Error(`MCP Config must be valid JSON: ${(error as Error).message}`);
-			}
+			agent.mcp_config = parseJsonText(values.mcpConfigJson, 'MCP Config must be valid JSON');
 		}
 		if (values.skillsJson?.trim()) {
-			let skills: unknown;
-			try {
-				skills = JSON.parse(values.skillsJson);
-			} catch (error) {
-				throw new Error(`Skills must be a JSON array: ${(error as Error).message}`);
-			}
+			const skills = parseJsonText(values.skillsJson, 'Skills must be a JSON array');
 			if (!Array.isArray(skills)) throw new Error('Skills must be a JSON array');
 			agent.agent_context = { skills };
 		}

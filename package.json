@@ -1,8 +1,13 @@
 {
   "name": "n8n-nodes-openhands",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "OpenHands Agent Server nodes for n8n: run and manage conversations, workspaces, events and capabilities with per-node server credentials.",
   "license": "MIT",
+  "homepage": "https://github.com/Ntrakiyski/n8n-nodes-openhands#readme",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Ntrakiyski/n8n-nodes-openhands.git"
+  },
   "keywords": [
     "n8n-community-node-package",
     "n8n",
@@ -11,8 +16,13 @@
     "ai"
   ],
   "scripts": {
-    "build": "tsc && node scripts/copy-assets.js",
-    "dev": "tsc --watch",
+    "build": "n8n-node build",
+    "build:watch": "tsc --watch",
+    "dev": "n8n-node dev",
+    "lint": "n8n-node lint",
+    "lint:fix": "n8n-node lint --fix",
+    "release": "n8n-node release",
+    "prepublishOnly": "n8n-node prerelease",
     "generate": "node scripts/generate-manifest.mjs",
     "check:generated": "node scripts/generate-manifest.mjs --check",
     "preflight": "node scripts/preflight.mjs",
@@ -28,27 +38,30 @@
   ],
   "n8n": {
     "n8nNodesApiVersion": 1,
+    "strict": true,
     "credentials": [
-      "dist/nodes/OpenHands/OpenHandsServerApi.credentials.js",
-      "dist/nodes/OpenHands/OpenHandsLlmApi.credentials.js"
+      "dist/credentials/OpenHandsServerApi.credentials.js",
+      "dist/credentials/OpenHandsLlmApi.credentials.js"
     ],
     "nodes": [
       "dist/nodes/OpenHands/OpenHands.node.js",
-      "dist/nodes/OpenHandsTrigger/OpenHandsTrigger.node.js",
-      "dist/nodes/OpenHandsTool/OpenHandsTool.node.js"
+      "dist/nodes/OpenHandsTrigger/OpenHandsTrigger.node.js"
     ]
-  },
-  "dependencies": {
-    "@langchain/core": "1.2.8",
-    "ws": "^8.18.0"
   },
   "peerDependencies": {
     "n8n-workflow": "*"
   },
   "devDependencies": {
+    "@n8n/node-cli": "1.7.4",
     "@types/node": "^22.10.2",
-    "@types/ws": "^8.5.13",
+    "eslint": "9.32.0",
     "n8n-workflow": "3.0.0",
-    "typescript": "^5.7.2"
+    "prettier": "3.6.2",
+    "release-it": "^21.1.0",
+    "typescript": "5.9.2"
+  },
+  "author": {
+    "name": "Nikolay Trakiyski",
+    "email": "ntrakiyski@users.noreply.github.com"
   }
 }

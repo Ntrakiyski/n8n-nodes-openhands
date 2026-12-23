@@ -7,7 +7,6 @@ const root = path.resolve(__dirname, '..');
 const assets = [
 	['nodes/OpenHands/openhands.png', 'dist/nodes/OpenHands/openhands.png'],
 	['nodes/OpenHands/openhands.png', 'dist/nodes/OpenHandsTrigger/openhands.png'],
-	['nodes/OpenHands/openhands.png', 'dist/nodes/OpenHandsTool/openhands.png'],
 ];
 for (const [from, to] of assets) {
 	const source = path.join(root, from);

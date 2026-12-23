@@ -6,13 +6,13 @@
 npm ci
 npm run check:generated
 npm test
-npm pack        # n8n-nodes-openhands-0.1.0.tgz
+npm pack        # n8n-nodes-openhands-0.2.0.tgz
 ```
 
 Inspect the tarball before installing:
 
 ```sh
-tar -tzf n8n-nodes-openhands-0.1.0.tgz
+tar -tzf n8n-nodes-openhands-0.2.0.tgz
 ```
 
 It contains `package.json`, the compiled `dist/` nodes/credentials, `examples/` and `docs/`.
@@ -21,10 +21,10 @@ It contains no tests, scripts, tooling or secrets.
 ## Install into a self-hosted n8n container
 
 ```sh
-docker cp n8n-nodes-openhands-0.1.0.tgz <n8n-container>:/tmp/
+docker cp n8n-nodes-openhands-0.2.0.tgz <n8n-container>:/tmp/
 docker exec <n8n-container> sh -c \
   'mkdir -p /home/node/.n8n/nodes && cd /home/node/.n8n/nodes && \
-   npm install --omit=dev --legacy-peer-deps --no-audit --no-fund /tmp/n8n-nodes-openhands-0.1.0.tgz'
+   npm install --omit=dev --legacy-peer-deps --no-audit --no-fund /tmp/n8n-nodes-openhands-0.2.0.tgz'
 docker restart <n8n-container>
 ```
 

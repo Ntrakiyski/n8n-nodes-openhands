@@ -1,8 +1,9 @@
 import type { Icon, ICredentialType, INodeProperties } from 'n8n-workflow';
 
 /**
- * Optional LLM credentials used by inline-agent operations. Keeping the key
- * here (never on the node) means workflow JSON never contains a model key.
+ * Optional standalone LLM credentials type kept for existing workflows. Inline-agent
+ * operations read the optional LLM fields on OpenHands Server API first and fall back
+ * to this credential when it is still attached to a node.
  */
 export class OpenHandsLlmApi implements ICredentialType {
 	name = 'openhandsLlmApi';
@@ -11,7 +12,9 @@ export class OpenHandsLlmApi implements ICredentialType {
 
 	documentationUrl = 'https://models.litellm.ai/';
 
-	icon: Icon = 'file:openhands.png';
+	icon: Icon = { light: 'file:openhands-light.svg', dark: 'file:openhands-dark.svg' };
+
+	iconColor = 'orange-red' as const;
 
 	properties: INodeProperties[] = [
 		{
@@ -19,7 +22,8 @@ export class OpenHandsLlmApi implements ICredentialType {
 			name: 'baseUrl',
 			type: 'string',
 			default: '',
-			placeholder: 'https://api.openai.com/v1',
+			placeholder: 'e.g. https://api.openai.com/v1',
+			required: true,
 			description: 'OpenAI-compatible endpoint for the model provider',
 		},
 		{

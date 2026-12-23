@@ -6,7 +6,15 @@ const {
 	buildPendingCard,
 	buildRestoreCommand,
 	shellQuote,
+	conversationCount,
 } = require('../dist/nodes/OpenHands/autonomy.js');
+
+test('conversationCount accepts the bare integer and wrapped bodies', () => {
+	assert.equal(conversationCount(7), 7);
+	assert.equal(conversationCount({ count: 9 }), 9);
+	assert.equal(conversationCount({}), null);
+	assert.equal(conversationCount(undefined), null);
+});
 
 test('parseLines trims, splits and drops empty lines', () => {
 	assert.deepEqual(parseLines(' one \n\n two\r\nthree  \n'), ['one', 'two', 'three']);

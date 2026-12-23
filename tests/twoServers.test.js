@@ -51,8 +51,8 @@ test('dynamic loaders use the credential of the node that asks', async () => {
 	const ctx = {
 		getCredentials: async () => ({ baseUrl: 'https://loader.example.com/', apiKey: 'loader-key', timeout: 10 }),
 		helpers: {
-			httpRequest: async (options) => {
-				calls.push(options);
+			httpRequestWithAuthentication: async function (credentialsType, options) {
+				calls.push({ credentialsType, options, context: this });
 				if (options.url.endsWith('/api/agent-profiles')) return { profiles: [{ id: 'p1', name: 'default', agent_kind: 'openhands' }] };
 				return ['terminal', 'ask_user'];
 			},
@@ -62,7 +62,9 @@ test('dynamic loaders use the credential of the node that asks', async () => {
 	assert.deepEqual(profiles, [{ name: 'default (openhands)', value: 'p1' }]);
 	const tools = await getTools.call(ctx);
 	assert.deepEqual(tools, [{ name: 'terminal', value: 'terminal' }, { name: 'ask_user', value: 'ask_user' }]);
-	assert.equal(calls[0].url, 'https://loader.example.com/api/agent-profiles');
-	assert.equal(calls[0].headers['X-Session-API-Key'], 'loader-key');
-	assert.equal(calls[1].url, 'https://loader.example.com/api/tools/');
+	assert.equal(calls[0].credentialsType, 'openhandsServerApi');
+	assert.equal(calls[0].context, ctx);
+	assert.equal(calls[0].options.url, 'https://loader.example.com/api/agent-profiles');
+	assert.equal(calls[0].options.timeout, 10000);
+	assert.equal(calls[1].options.url, 'https://loader.example.com/api/tools/');
 });

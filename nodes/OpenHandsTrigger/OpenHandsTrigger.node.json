@@ -1,0 +1,33 @@
+{
+  "node": "n8n-nodes-openhands.openHandsTrigger",
+  "nodeVersion": "1.0",
+  "codexVersion": "1.0",
+  "categories": [
+    "Development",
+    "AI"
+  ],
+  "resources": {
+    "credentialDocumentation": [
+      {
+        "url": "https://github.com/Ntrakiyski/n8n-nodes-openhands#credentials"
+      }
+    ],
+    "primaryDocumentation": [
+      {
+        "url": "https://github.com/Ntrakiyski/n8n-nodes-openhands#readme"
+      }
+    ]
+  },
+  "alias": [
+    "Agent",
+    "OpenHands",
+    "Events",
+    "Conversation"
+  ],
+  "subcategories": {
+    "AI": [
+      "Agents",
+      "Root Nodes"
+    ]
+  }
+}

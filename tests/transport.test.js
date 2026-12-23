@@ -12,6 +12,7 @@ const {
 	VersionMismatchError,
 	buildAuthHeaders,
 	buildMultipart,
+	redactValue,
 } = require('../dist/nodes/OpenHands/transport.js');
 
 const op = (name) => {
@@ -169,6 +170,24 @@ test('buildMultipart includes explicit fields', () => {
 	assert.ok(text.includes('name="path"'));
 	assert.ok(text.includes('/workspace/a.txt'));
 	assert.ok(text.includes('name="file"; filename="a.txt"'));
+});
+
+test('buildBody sends typed secret fields and strips them from advanced JSON', () => {
+	const operation = { ...op('askAgent'), secretFields: ['question'] };
+	assert.deepEqual(buildBody(operation, { question: 'typed secret' }, '{"question":"advanced"}'), { question: 'typed secret' });
+	assert.equal(buildBody(operation, {}, '{"question":"advanced"}'), undefined, 'advanced JSON cannot smuggle a secret field');
+});
+
+test('redactValue masks known secrets and secret-bearing keys without touching counts', () => {
+	const out = redactValue(
+		{ api_key: 'raw-key', nested: { access_token: 'tok', note: 'value sk-12345678' }, token_count: 42, list: ['sk-12345678'] },
+		['sk-12345678'],
+	);
+	assert.equal(out.api_key, '[redacted]');
+	assert.equal(out.nested.access_token, '[redacted]');
+	assert.equal(out.token_count, 42);
+	assert.equal(out.list[0], '[redacted]');
+	assert.ok(!JSON.stringify(out).includes('sk-12345678'));
 });
 
 test('redactSecrets removes keys, bearer tokens and long text', () => {

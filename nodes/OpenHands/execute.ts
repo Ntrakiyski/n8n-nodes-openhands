@@ -3,6 +3,7 @@ import type { ManifestOperation } from '../../src/generated/route-manifest';
 import { parseAdvancedJson } from './agentConfig';
 import { findOperation } from './properties';
 import { assertFingerprint, executeCustom, executeSpecial } from './special';
+import { asConversationId } from './output';
 import { OpenHandsTransport } from './transport';
 import type { RequestArgs } from './transport';
 
@@ -14,7 +15,13 @@ function asText(value: unknown): string {
 
 function collectArgs(ctx: IExecuteFunctions, op: ManifestOperation, itemIndex: number, secrets: string[]): RequestArgs {
 	const args: RequestArgs = { path: {}, query: {}, body: {} };
-	for (const param of op.pathParams) args.path![param.name] = ctx.getNodeParameter(`path_${param.name}`, itemIndex);
+	for (const param of op.pathParams) {
+		const raw = ctx.getNodeParameter(`path_${param.name}`, itemIndex);
+		args.path![param.name] =
+			param.name === 'conversation_id' || param.name === 'runtime_conversation_id'
+				? asConversationId(raw)
+				: raw;
+	}
 	const queryCollection = ctx.getNodeParameter('queryParams', itemIndex, {}) as Record<string, unknown>;
 	for (const param of op.queryParams) {
 		const value = param.required

@@ -1,7 +1,9 @@
+import { randomBytes } from 'node:crypto';
+import { sleep } from 'n8n-workflow';
 import type { IDataObject, IHttpRequestOptions } from 'n8n-workflow';
 import { CONTRACT_VERSION } from '../../src/generated/route-manifest';
 import type { ManifestBodyField, ManifestOperation, ManifestParam } from '../../src/generated/route-manifest';
-import { connectionFingerprint, normalizeBaseUrl, sha256Hex } from './connection';
+import { connectionFingerprint, normalizeBaseUrl } from './connection';
 import type { OpenHandsServerCredentialData } from './connection';
 
 export interface TransportLogger {
@@ -10,6 +12,8 @@ export interface TransportLogger {
 
 export interface TransportHost {
 	httpRequest(options: IHttpRequestOptions): Promise<unknown>;
+	/** True when httpRequest already authenticates through the node credential helper. */
+	authenticated?: boolean;
 	logger?: TransportLogger;
 }
 
@@ -63,6 +67,31 @@ export function redactSecrets(text: string, secrets: string[] = [], maxLength = 
 	return output.length > maxLength ? `${output.slice(0, maxLength)}… [truncated]` : output;
 }
 
+const SENSITIVE_OUTPUT_KEY = /(^|_)(api[_-]?key|apikey|secret|token|password|authorization)$/i;
+
+/**
+ * Deep-copy a server response with known secret values replaced and
+ * secret-bearing leaf keys masked. Use it before a response reaches node output.
+ */
+export function redactValue<T>(value: T, secrets: string[] = []): T {
+	if (typeof value === 'string') {
+		let output: string = value;
+		for (const secret of secrets) {
+			if (secret && secret.length >= 4) output = output.split(secret).join('[redacted]');
+		}
+		return output as unknown as T;
+	}
+	if (Array.isArray(value)) return value.map((entry) => redactValue(entry, secrets)) as unknown as T;
+	if (value && typeof value === 'object') {
+		const output: Record<string, unknown> = {};
+		for (const [key, entry] of Object.entries(value as Record<string, unknown>)) {
+			output[key] = SENSITIVE_OUTPUT_KEY.test(key) ? '[redacted]' : redactValue(entry, secrets);
+		}
+		return output as unknown as T;
+	}
+	return value;
+}
+
 function statusOf(error: unknown): number | undefined {
 	const candidate = error as { httpCode?: number; statusCode?: number; status?: number; response?: { status?: number } };
 	return candidate?.httpCode ?? candidate?.statusCode ?? candidate?.status ?? candidate?.response?.status;
@@ -102,7 +131,7 @@ export function buildQuery(params: ManifestParam[], values: Record<string, unkno
 			const array = Array.isArray(value) ? value : parseJsonArray(value, param.name);
 			value = param.explode === false ? array.join(',') : array;
 		} else if (param.type === 'boolean' && typeof value === 'string') {
-			value = value === 'true';
+			value = value.trim().toLowerCase() === 'true';
 		} else if ((param.type === 'number' || param.type === 'integer') && typeof value === 'string') {
 			value = Number(value);
 			if (Number.isNaN(value)) throw new OpenHandsApiError(`Query parameter "${param.name}" must be a number`, undefined);
@@ -112,26 +141,32 @@ export function buildQuery(params: ManifestParam[], values: Record<string, unkno
 	return query;
 }
 
+function parseJsonText(text: string, message: string): unknown {
+	let parsed: unknown;
+	let parseFailure: unknown;
+	try {
+		parsed = JSON.parse(text);
+	} catch (error) {
+		parseFailure = error;
+	}
+	if (parseFailure) throw new OpenHandsApiError(`${message}: ${(parseFailure as Error).message}`, undefined);
+	return parsed;
+}
+
 function parseJsonArray(value: unknown, name: string): unknown[] {
 	if (typeof value !== 'string') return value as unknown[];
-	try {
-		const parsed = JSON.parse(value);
-		if (!Array.isArray(parsed)) throw new Error('not an array');
-		return parsed;
-	} catch {
+	const parsed = parseJsonText(value, `Query parameter "${name}" must be a JSON array`);
+	if (!Array.isArray(parsed)) {
 		throw new OpenHandsApiError(`Query parameter "${name}" must be a JSON array`, undefined);
 	}
+	return parsed;
 }
 
 export function coerceFieldValue(field: ManifestBodyField, value: unknown): unknown {
 	if (field.type === 'json' && typeof value === 'string') {
 		const trimmed = value.trim();
 		if (!trimmed) return undefined;
-		try {
-			return JSON.parse(trimmed);
-		} catch (error) {
-			throw new OpenHandsApiError(`Field "${field.name}" must be valid JSON: ${(error as Error).message}`, undefined);
-		}
+		return parseJsonText(trimmed, `Field "${field.name}" must be valid JSON`);
 	}
 	if (field.type === 'number' || field.type === 'integer') {
 		if (value === '' || value === undefined || value === null) return undefined;
@@ -139,7 +174,7 @@ export function coerceFieldValue(field: ManifestBodyField, value: unknown): unkn
 		if (Number.isNaN(num)) throw new OpenHandsApiError(`Field "${field.name}" must be a number`, undefined);
 		return field.type === 'integer' ? Math.trunc(num) : num;
 	}
-	if (field.type === 'boolean') return typeof value === 'string' ? value === 'true' : !!value;
+	if (field.type === 'boolean') return typeof value === 'string' ? value.trim().toLowerCase() === 'true' : !!value;
 	if (value === '') return undefined;
 	return value;
 }
@@ -152,12 +187,7 @@ export function buildBody(
 	if (!operation.requestContentType) return undefined;
 	let advanced: Record<string, unknown> = {};
 	if (advancedJson && advancedJson.trim()) {
-		let parsed: unknown;
-		try {
-			parsed = JSON.parse(advancedJson);
-		} catch (error) {
-			throw new OpenHandsApiError(`Advanced JSON body is invalid: ${(error as Error).message}`, undefined);
-		}
+		const parsed = parseJsonText(advancedJson, 'Advanced JSON body is invalid');
 		if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
 			throw new OpenHandsApiError('Advanced JSON body must be a JSON object', undefined);
 		}
@@ -166,12 +196,14 @@ export function buildBody(
 	const typed: Record<string, unknown> = {};
 	if (!operation.typedJson) {
 		for (const field of operation.bodyFields) {
-			if (operation.secretFields?.includes(field.name)) continue;
 			const value = coerceFieldValue(field, values[field.name]);
 			if (value !== undefined) typed[field.name] = value;
 		}
 	}
-	// Typed safe fields always override the advanced document.
+	// Secret fields are accepted from the typed/password fields, never from the
+	// advanced JSON document.
+	for (const name of operation.secretFields ?? []) delete advanced[name];
+	// Typed fields always override the advanced document.
 	const body = { ...advanced, ...typed };
 	return Object.keys(body).length ? body : undefined;
 }
@@ -179,7 +211,7 @@ export function buildBody(
 export function buildMultipart(
 	parts: Array<{ name: string; value?: string; filename?: string; contentType?: string; data?: Buffer }>,
 ): { body: Buffer; contentType: string } {
-	const boundary = `----openhands${sha256Hex(String(Date.now())).slice(0, 16)}`;
+	const boundary = `----openhands${randomBytes(8).toString('hex')}`;
 	const chunks: Buffer[] = [];
 	for (const part of parts) {
 		let header = `--${boundary}\r\nContent-Disposition: form-data; name="${part.name}"`;
@@ -195,7 +227,8 @@ export function buildMultipart(
 	return { body: Buffer.concat(chunks), contentType: `multipart/form-data; boundary=${boundary}` };
 }
 
-const versionCache = new Map<string, string>();
+const VERSION_CACHE_TTL_MS = 5 * 60 * 1000;
+const versionCache = new Map<string, { version: string; at: number }>();
 
 /**
  * Check the selected server's version against the pinned contract. Cache state
@@ -207,24 +240,33 @@ export async function ensureCompatibleVersion(
 ): Promise<{ version: string; fingerprint: string; warning?: string }> {
 	const baseUrl = normalizeBaseUrl(connection.baseUrl);
 	const fingerprint = connectionFingerprint(connection);
-	let version = versionCache.get(fingerprint);
+	const cached = versionCache.get(fingerprint);
+	let version = cached && Date.now() - cached.at < VERSION_CACHE_TTL_MS ? cached.version : undefined;
 	if (!version) {
+		const headers = host.authenticated
+			? { Accept: 'application/json' }
+			: { Accept: 'application/json', ...buildAuthHeaders(connection) };
+		let info: { version?: string } | undefined;
+		let requestError: unknown;
 		try {
-			const info = (await host.httpRequest({
+			info = (await host.httpRequest({
 				url: `${baseUrl}/server_info`,
 				method: 'GET',
-				headers: { Accept: 'application/json' },
+				headers,
 				json: true,
 				timeout: (connection.timeout ?? 60) * 1000,
 			})) as { version?: string };
-			version = String(info?.version ?? 'unknown');
 		} catch (error) {
+			requestError = error;
+		}
+		if (requestError) {
 			throw new OpenHandsApiError(
-				`Could not read /server_info from ${baseUrl}: ${redactSecrets(detailOf(error), [connection.apiKey])}`,
-				statusOf(error),
+				`Could not read /server_info from ${baseUrl}: ${redactSecrets(detailOf(requestError), [connection.apiKey])}`,
+				statusOf(requestError),
 			);
 		}
-		versionCache.set(fingerprint, version);
+		version = String(info?.version ?? 'unknown');
+		versionCache.set(fingerprint, { version, at: Date.now() });
 	}
 	if (version !== CONTRACT_VERSION) {
 		if ((connection.versionCheck ?? 'strict') === 'strict') {
@@ -241,6 +283,8 @@ export interface TransportOptions {
 	timeoutSeconds?: number;
 	retryDelaysMs?: number[];
 	maxResponseBodyBytes?: number;
+	/** Extra secret values (for example an LLM key) to redact from errors. */
+	secrets?: string[];
 }
 
 export class OpenHandsTransport {
@@ -270,30 +314,40 @@ export class OpenHandsTransport {
 				const status = statusOf(error);
 				const retryable = status === undefined || status === 429 || status >= 500;
 				if (attempt + 1 >= attempts || !retryable) break;
-				await new Promise((resolve) => setTimeout(resolve, delays[attempt]));
+				await sleep(delays[attempt]);
 			}
 		}
 		throw lastError;
 	}
 
+	private secrets(): string[] {
+		return [this.connection.apiKey, ...(this.options.secrets ?? [])].filter((secret): secret is string => Boolean(secret));
+	}
+
+	private authHeaders(extra: Record<string, string>): Record<string, string> {
+		return this.host.authenticated
+			? { ...extra }
+			: { ...buildAuthHeaders(this.connection), ...extra };
+	}
+
 	private wrapError(error: unknown): OpenHandsApiError {
 		if (error instanceof OpenHandsApiError) return error;
 		const status = statusOf(error);
+		const detail = redactSecrets(detailOf(error), this.secrets());
 		return new OpenHandsApiError(
-			`OpenHands request failed${status ? ` (HTTP ${status})` : ''}: ${redactSecrets(detailOf(error), [this.connection.apiKey])}`,
+			`OpenHands request failed${status ? ` (HTTP ${status})` : ''}: ${detail}`,
 			status,
-			redactSecrets(detailOf(error), [this.connection.apiKey]),
+			detail,
 		);
 	}
 
 	async requestJson<T = IDataObject>(operation: ManifestOperation, args: RequestArgs = {}): Promise<T> {
 		const url = `${this.baseUrl()}${buildPath(operation.path, args.path)}`;
 		const qs = buildQuery(operation.queryParams, args.query) as IDataObject;
-		const headers: Record<string, string> = {
-			...buildAuthHeaders(this.connection),
+		const headers: Record<string, string> = this.authHeaders({
 			Accept: 'application/json',
 			...args.headers,
-		};
+		});
 		const body = buildBody(operation, args.body, args.advancedJson);
 		const requestOptions: IHttpRequestOptions = {
 			url,
@@ -314,7 +368,7 @@ export class OpenHandsTransport {
 	async requestText(operation: ManifestOperation, args: RequestArgs = {}): Promise<string> {
 		const url = `${this.baseUrl()}${buildPath(operation.path, args.path)}`;
 		const qs = buildQuery(operation.queryParams, args.query) as IDataObject;
-		const headers: Record<string, string> = { ...buildAuthHeaders(this.connection), Accept: 'text/plain', ...args.headers };
+		const headers: Record<string, string> = this.authHeaders({ Accept: 'text/plain', ...args.headers });
 		const body = buildBody(operation, args.body, args.advancedJson);
 		const requestOptions: IHttpRequestOptions = {
 			url,
@@ -341,7 +395,7 @@ export class OpenHandsTransport {
 	): Promise<{ data: Buffer; mimeType: string; fileName?: string }> {
 		const url = `${this.baseUrl()}${buildPath(operation.path, args.path)}`;
 		const qs = buildQuery(operation.queryParams, args.query) as IDataObject;
-		const headers: Record<string, string> = { ...buildAuthHeaders(this.connection), Accept: '*/*', ...args.headers };
+		const headers: Record<string, string> = this.authHeaders({ Accept: '*/*', ...args.headers });
 		const requestOptions: IHttpRequestOptions = {
 			url,
 			method: operation.method as IHttpRequestOptions['method'],
@@ -400,7 +454,7 @@ export class OpenHandsTransport {
 		const requestOptions: IHttpRequestOptions = {
 			url,
 			method: operation.method as IHttpRequestOptions['method'],
-			headers: { ...buildAuthHeaders(this.connection), 'Content-Type': contentType, Accept: 'application/json' },
+			headers: this.authHeaders({ 'Content-Type': contentType, Accept: 'application/json' }),
 			qs,
 			body,
 			timeout: (this.options.timeoutSeconds ?? this.connection.timeout ?? 120) * 1000,

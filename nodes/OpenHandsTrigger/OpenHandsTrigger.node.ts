@@ -1,9 +1,8 @@
 import type { INodeType, INodeTypeDescription, ITriggerFunctions, ITriggerResponse } from 'n8n-workflow';
-import { NodeOperationError } from 'n8n-workflow';
-import WebSocket from 'ws';
-import { buildAuthHeaders } from '../OpenHands/transport';
+import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
+import { normalizeBaseUrl } from '../OpenHands/connection';
 import type { OpenHandsServerCredentialData } from '../OpenHands/connection';
-import { authFrameFor, buildSocketUrl, DedupeWindow, EventBatcher, EventStream, eventDedupeKey, extractEvent, parseConversationIds } from './eventStream';
+import { authFrameFor, buildSocketUrl, DedupeWindow, EventBatcher, EventStream, eventDedupeKey, parseConversationIds } from './eventStream';
 import type { SocketLike } from './eventStream';
 
 const EVENT_KINDS = [
@@ -31,18 +30,37 @@ interface TriggerStaticData {
 	cursors?: Record<string, string>;
 }
 
+function createGlobalSocket(url: string): SocketLike {
+	const socket = new WebSocket(url);
+	return {
+		send: (data) => socket.send(data),
+		close: () => socket.close(),
+		on: (event, listener) => {
+			socket.addEventListener(event, (payload: unknown) => {
+				if (event === 'message') {
+					const data = (payload as { data?: unknown }).data;
+					listener(data !== undefined ? data : payload);
+				} else {
+					listener(payload);
+				}
+			});
+		},
+	};
+}
+
 export class OpenHandsTrigger implements INodeType {
 	description: INodeTypeDescription = {
 		displayName: 'OpenHands Trigger',
 		name: 'openHandsTrigger',
-		icon: 'file:openhands.png',
+		icon: { light: 'file:openhands-light.svg', dark: 'file:openhands-dark.svg' },
 		group: ['trigger'],
 		version: 1,
+		subtitle: '={{$parameter["conversationId"]}}',
 		description: 'Stream events from one or more OpenHands conversations over authenticated WebSockets',
 		eventTriggerDescription: 'Waiting for OpenHands conversation events',
 		defaults: { name: 'OpenHands Trigger' },
 		inputs: [],
-		outputs: ['main'],
+		outputs: [NodeConnectionTypes.Main],
 		credentials: [{ name: 'openhandsServerApi', required: true }],
 		properties: [
 			{
@@ -51,16 +69,8 @@ export class OpenHandsTrigger implements INodeType {
 				type: 'string',
 				default: '',
 				required: true,
-				placeholder: 'one id, or several separated by comma or newline',
-				description: 'One or more conversation ids. Each conversation gets its own socket, dedupe window and cursor; ids are only valid on the server of this credential.',
-			},
-			{
-				displayName: 'Event Kinds',
-				name: 'eventKinds',
-				type: 'multiOptions',
-				default: [],
-				options: EVENT_KINDS.map((kind) => ({ name: kind, value: kind })),
-				description: 'Leave empty to stream every event kind',
+				placeholder: 'e.g. one ID, or several separated by comma or newline',
+				description: 'One or more conversation IDs. Each conversation gets its own socket, dedupe window and cursor; IDs are only valid on the server of this credential.',
 			},
 			{
 				displayName: 'Options',
@@ -69,6 +79,13 @@ export class OpenHandsTrigger implements INodeType {
 				placeholder: 'Add option',
 				default: {},
 				options: [
+					{
+						displayName: 'Backfill Limit',
+						name: 'backfillLimit',
+						type: 'number',
+						default: 50,
+						typeOptions: { minValue: 1, maxValue: 100 },
+					},
 					{
 						displayName: 'Batch Size',
 						name: 'batchSize',
@@ -91,7 +108,7 @@ export class OpenHandsTrigger implements INodeType {
 						type: 'number',
 						default: 1000,
 						typeOptions: { minValue: 1 },
-						description: 'How many recent event ids are remembered to suppress replays after reconnects',
+						description: 'How many recent event IDs are remembered to suppress replays after reconnects',
 					},
 					{
 						displayName: 'Include Envelope',
@@ -122,11 +139,12 @@ export class OpenHandsTrigger implements INodeType {
 						description: 'Whether to backfill missed events from the last stored timestamp after a (re)connect',
 					},
 					{
-						displayName: 'Backfill Limit',
-						name: 'backfillLimit',
-						type: 'number',
-						default: 50,
-						typeOptions: { minValue: 1, maxValue: 100 },
+						displayName: 'Trigger On',
+						name: 'eventKinds',
+						type: 'multiOptions',
+						default: [],
+						options: EVENT_KINDS.map((kind) => ({ name: kind, value: kind })),
+						description: 'Which event kinds to emit. Leave empty to stream every event kind.',
 					},
 				],
 			},
@@ -136,8 +154,7 @@ export class OpenHandsTrigger implements INodeType {
 	async trigger(this: ITriggerFunctions): Promise<ITriggerResponse> {
 		const credentials = (await this.getCredentials('openhandsServerApi')) as unknown as OpenHandsServerCredentialData;
 		const conversationIds = parseConversationIds(String(this.getNodeParameter('conversationId', '') ?? ''));
-		if (!conversationIds.length) throw new NodeOperationError(this.getNode(), 'At least one conversation id is required');
-		const kinds = (this.getNodeParameter('eventKinds', []) as string[]) ?? [];
+		if (!conversationIds.length) throw new NodeOperationError(this.getNode(), 'At least one conversation ID is required');
 		const options = this.getNodeParameter('options', {}) as {
 			dedupeWindow?: number;
 			reconnect?: boolean;
@@ -147,7 +164,10 @@ export class OpenHandsTrigger implements INodeType {
 			backfillLimit?: number;
 			batchSize?: number;
 			batchWindowMs?: number;
+			eventKinds?: string[];
 		};
+		const legacyKinds = this.getNodeParameter('eventKinds', []) as string[] | undefined;
+		const kinds = (options.eventKinds ?? legacyKinds ?? []) as string[];
 		const staticData = this.getWorkflowStaticData('node') as TriggerStaticData;
 		staticData.cursors ??= {};
 		const manual = this.getMode() === 'manual';
@@ -155,7 +175,7 @@ export class OpenHandsTrigger implements INodeType {
 		let manualDone = false;
 		const streams: EventStream[] = [];
 		const batchers: EventBatcher[] = [];
-		const baseUrl = credentials.baseUrl;
+		const baseUrl = normalizeBaseUrl(credentials.baseUrl);
 
 		const emitEvents = (events: Record<string, unknown>[]): void => {
 			const payload = events.map((event) => (options.includeEnvelope ? event : ((event.event as Record<string, unknown>) ?? event)));
@@ -174,9 +194,30 @@ export class OpenHandsTrigger implements INodeType {
 				flush: emitEvents,
 			});
 			batchers.push(batcher);
-			const onEvent = (event: Record<string, unknown>): void => {
+			const updateCursor = (event: Record<string, unknown>): void => {
 				if (typeof event.timestamp === 'string') staticData.cursors![conversationId] = event.timestamp;
-				batcher.push(event);
+			};
+			// Runs before every (re)connect, so events missed while the socket was
+			// down are recovered instead of only the ones missed before startup.
+			const backfill = async (): Promise<void> => {
+				if (options.resumeFromCursor === false) return;
+				const cursor = staticData.cursors![conversationId];
+				if (!cursor) return;
+				try {
+					const response = (await this.helpers.httpRequestWithAuthentication.call(this, 'openhandsServerApi', {
+						url: `${baseUrl}/api/conversations/${encodeURIComponent(conversationId)}/events/search`,
+						qs: { timestamp__gte: cursor, sort_order: 'TIMESTAMP', limit: options.backfillLimit ?? 50 },
+						json: true,
+						timeout: 30000,
+					})) as { items?: Record<string, unknown>[] };
+					for (const event of response.items ?? []) {
+						updateCursor(event);
+						if (kinds.length && !kinds.includes(String(event.kind ?? ''))) continue;
+						if (dedupe.accept(eventDedupeKey(event))) batcher.push(event);
+					}
+				} catch (error) {
+					this.logger.warn(`OpenHands trigger: backfill for ${conversationId} failed: ${(error as Error).message}`);
+				}
 			};
 			const stream = new EventStream({
 				url: buildSocketUrl(baseUrl, conversationId),
@@ -186,32 +227,13 @@ export class OpenHandsTrigger implements INodeType {
 				dedupeWindow: options.dedupeWindow ?? 1000,
 				reconnect: options.reconnect !== false,
 				maxAttempts: options.maxAttempts ?? 10,
-				createSocket: (socketUrl) => new WebSocket(socketUrl) as unknown as SocketLike,
+				createSocket: createGlobalSocket,
 				onLog: (message) => this.logger.warn(message),
-				onEvent,
+				onAnyEvent: updateCursor,
+				onEvent: (event) => batcher.push(event),
+				beforeConnect: backfill,
 			});
 			streams.push(stream);
-			if (options.resumeFromCursor !== false) {
-				const cursor = staticData.cursors[conversationId];
-				if (cursor) {
-					try {
-						const response = (await this.helpers.httpRequest({
-							url: `${baseUrl.replace(/\/+$/, '')}/api/conversations/${encodeURIComponent(conversationId)}/events/search`,
-							headers: { ...buildAuthHeaders(credentials), Accept: 'application/json' },
-							qs: { timestamp__gte: cursor, sort_order: 'TIMESTAMP', limit: options.backfillLimit ?? 50 },
-							json: true,
-							timeout: 30000,
-						})) as { items?: Record<string, unknown>[] };
-						for (const event of response.items ?? []) {
-							if (!kinds.length || kinds.includes(String(event.kind ?? ''))) {
-								if (dedupe.accept(eventDedupeKey(event))) onEvent(event);
-							}
-						}
-					} catch (error) {
-						this.logger.warn(`OpenHands trigger: backfill for ${conversationId} failed: ${(error as Error).message}`);
-					}
-				}
-			}
 			stream.start();
 		}
 

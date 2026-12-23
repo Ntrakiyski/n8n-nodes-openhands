@@ -1,13 +1,14 @@
 import type { IDataObject, IExecuteFunctions, INodeExecutionData } from 'n8n-workflow';
-import { NodeOperationError } from 'n8n-workflow';
+import { NodeOperationError, sleep as sleepFromN8n } from 'n8n-workflow';
 import { ROUTE_MANIFEST } from '../../src/generated/route-manifest';
 import type { ManifestOperation } from '../../src/generated/route-manifest';
 import { buildStartPayload, textContent } from './agentConfig';
 import type { AgentBuilderValues } from './agentConfig';
-import type { OpenHandsLlmCredentialData } from './connection';
+import type { OpenHandsLlmCredentialData, OpenHandsServerCredentialData } from './connection';
 import { findPendingAskUser, findPendingConfirmation, lastAssistantMessage, normalizeExecutionState } from './state';
 import type { EventLike } from './state';
 import { OpenHandsTransport } from './transport';
+import { asConversationId } from './output';
 
 export interface SpecialOperation {
 	resource: string;
@@ -69,6 +70,18 @@ export function getAgentConfig(ctx: IExecuteFunctions, itemIndex: number): Agent
 
 export async function getLlmCredential(ctx: IExecuteFunctions): Promise<OpenHandsLlmCredentialData | undefined> {
 	try {
+		const server = (await ctx.getCredentials('openhandsServerApi')) as unknown as OpenHandsServerCredentialData;
+		if (server?.llmApiKey) {
+			return {
+				apiKey: server.llmApiKey,
+				baseUrl: server.llmBaseUrl || undefined,
+				defaultModel: server.llmDefaultModel || undefined,
+			};
+		}
+	} catch {
+		// fall back to the legacy standalone credential below
+	}
+	try {
 		const credential = (await ctx.getCredentials('openhandsLlmApi')) as unknown as OpenHandsLlmCredentialData;
 		if (!credential?.apiKey) return undefined;
 		return credential;
@@ -88,7 +101,7 @@ export function assertFingerprint(ctx: IExecuteFunctions, transport: OpenHandsTr
 	}
 }
 
-export const sleep = async (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+export const sleep = async (ms: number): Promise<void> => sleepFromN8n(ms);
 
 export async function getConversationInfo(transport: OpenHandsTransport, conversationId: string): Promise<Record<string, unknown>> {
 	return (await transport.requestJson(manifestOperation('conversation', 'getConversation'), {
@@ -96,20 +109,29 @@ export async function getConversationInfo(transport: OpenHandsTransport, convers
 	})) as Record<string, unknown>;
 }
 
+/**
+ * The newest events of a conversation, returned in chronological order.
+ * `/events/search` sorts ascending by default, so the newest page is requested
+ * explicitly: otherwise a long conversation would only ever expose its first
+ * events and a pending interaction near the end would be invisible.
+ */
 export async function recentEvents(transport: OpenHandsTransport, conversationId: string, limit = 50): Promise<EventLike[]> {
 	const op = manifestOperation('events', 'searchEvents');
 	const response = (await transport.requestJson(op, {
 		path: { conversation_id: conversationId },
-		query: { limit },
+		query: { limit, sort_order: 'TIMESTAMP_DESC' },
 	})) as unknown;
 	const events = Array.isArray(response)
 		? response
 		: ((response as { items?: EventLike[]; events?: EventLike[] }).items ??
 			(response as { events?: EventLike[] }).events ??
 			[]);
-	return (events as EventLike[])
-		.filter((event) => event && typeof event === 'object')
-		.sort((a, b) => String(a.timestamp ?? '').localeCompare(String(b.timestamp ?? '')));
+	const filtered = (events as EventLike[]).filter((event) => event && typeof event === 'object');
+	const first = String(filtered[0]?.timestamp ?? '');
+	const last = String(filtered[filtered.length - 1]?.timestamp ?? '');
+	// Defensive: if a server ignores sort_order and answers ascending, keep it.
+	if (first && last && first < last) return filtered;
+	return filtered.reverse();
 }
 
 export type PendingKind = 'confirmation' | 'ask_user' | null;
@@ -120,7 +142,12 @@ export async function detectPending(
 	info: Record<string, unknown>,
 ): Promise<{ pending: PendingKind; events?: EventLike[] }> {
 	const status = String(info.execution_status ?? '').toLowerCase();
-	if (status === 'waiting_for_confirmation') return { pending: 'confirmation' };
+	if (status === 'waiting_for_confirmation') {
+		// Fetch the events as well: the pending action id, tool name and payload
+		// hash live there and a human needs them to make the decision.
+		const events = await recentEvents(transport, conversationId);
+		return { pending: 'confirmation', events };
+	}
 	if (['running', 'paused', 'finished', 'idle', 'waiting_for_user'].includes(status)) {
 		const events = await recentEvents(transport, conversationId);
 		if (findPendingAskUser(events)) return { pending: 'ask_user', events };
@@ -214,6 +241,20 @@ export interface RunTaskOptions {
 	stopOnPending?: boolean;
 }
 
+/** One cheap look at a conversation, used when the caller asked not to wait. */
+async function peekRun(transport: OpenHandsTransport, conversationId: string): Promise<RunWaitResult> {
+	const info = await getConversationInfo(transport, conversationId);
+	const detected = await detectPending(transport, conversationId, info);
+	return {
+		info,
+		events: detected.events ?? [],
+		pending: detected.pending,
+		waitExhausted: false,
+		polls: 0,
+		state: normalizeExecutionState(String(info.execution_status ?? ''), detected.pending),
+	};
+}
+
 /** Create or reuse a conversation, send one task, run it and report the real state. */
 export async function runTaskWith(
 	ctx: IExecuteFunctions,
@@ -221,9 +262,10 @@ export async function runTaskWith(
 	itemIndex: number,
 	options: RunTaskOptions,
 ): Promise<INodeExecutionData[]> {
+	assertFingerprint(ctx, transport, itemIndex);
 	const task = String(ctx.getNodeParameter(options.taskParam ?? 'task', itemIndex, '')).trim();
 	if (!task) throw new NodeOperationError(ctx.getNode(), 'Task is required');
-	let conversationId = String(ctx.getNodeParameter(options.conversationIdParam ?? 'path_conversation_id', itemIndex, '') ?? '').trim();
+	let conversationId = asConversationId(ctx.getNodeParameter(options.conversationIdParam ?? 'path_conversation_id', itemIndex, ''));
 	const created = !conversationId;
 	if (created) {
 		const llmCredential = await getLlmCredential(ctx);
@@ -238,12 +280,15 @@ export async function runTaskWith(
 		path: { conversation_id: conversationId },
 		body: { content: textContent(task), run: true },
 	});
-	const wait = await waitForRun(transport, conversationId, {
-		waitSeconds: options.waitSeconds,
-		pollIntervalSeconds: options.pollIntervalSeconds,
-		stopOnPending: options.stopOnPending,
-	});
-	const finalResponse = wait.state.complete || wait.waitExhausted ? await finalResponseOf(transport, conversationId, wait.events) : null;
+	const wait = options.returnImmediately
+		? await peekRun(transport, conversationId)
+		: await waitForRun(transport, conversationId, {
+				waitSeconds: options.waitSeconds,
+				pollIntervalSeconds: options.pollIntervalSeconds,
+				stopOnPending: options.stopOnPending,
+			});
+	const finalResponse = wait.state.complete ? await finalResponseOf(transport, conversationId, wait.events) : null;
+	const lastAssistant = !wait.state.complete && wait.waitExhausted ? lastAssistantMessage(wait.events) : null;
 	return [
 		{
 			json: {
@@ -256,6 +301,7 @@ export async function runTaskWith(
 				waitExhausted: wait.waitExhausted,
 				polls: wait.polls,
 				finalResponse,
+				lastAssistantMessage: lastAssistant,
 				stats: (wait.info.stats ?? null) as IDataObject | null,
 				pendingInteraction: pendingInteractionOf(wait.pending, wait.events),
 			} as IDataObject,

@@ -4,7 +4,9 @@ import type { ManifestOperation } from '../../src/generated/route-manifest';
 import { getAgentConfig, getLlmCredential, runTaskWith, assertFingerprint, recentEvents, getConversationInfo } from './core';
 import { buildStartPayload } from './agentConfig';
 import { findPendingAskUser, findPendingConfirmation } from './state';
+import { redactValue } from './transport';
 import type { OpenHandsTransport } from './transport';
+import { asConversationId } from './output';
 import { executeAutonomy, AUTONOMY_OPERATIONS } from './autonomy';
 import type { SpecialOperation } from './core';
 
@@ -55,7 +57,7 @@ export async function executeCustom(
 		}
 		case 'respondConfirmation': {
 			assertFingerprint(ctx, transport, itemIndex);
-			const conversationId = String(ctx.getNodeParameter('path_conversation_id', itemIndex, ''));
+			const conversationId = asConversationId(ctx.getNodeParameter('path_conversation_id', itemIndex, ''));
 			const decision = String(ctx.getNodeParameter('decision', itemIndex, 'approve'));
 			const reason = String(ctx.getNodeParameter('reason', itemIndex, '') ?? '');
 			const interactionId = String(ctx.getNodeParameter('interactionId', itemIndex, '') ?? '').trim();
@@ -92,7 +94,7 @@ export async function executeCustom(
 		}
 		case 'answerAskUser': {
 			assertFingerprint(ctx, transport, itemIndex);
-			const conversationId = String(ctx.getNodeParameter('path_conversation_id', itemIndex, ''));
+			const conversationId = asConversationId(ctx.getNodeParameter('path_conversation_id', itemIndex, ''));
 			const askId = String(ctx.getNodeParameter('askId', itemIndex, '')).trim();
 			const optionIndex = Number(ctx.getNodeParameter('optionIndex', itemIndex, 0));
 			const text = String(ctx.getNodeParameter('text', itemIndex, '') ?? '');
@@ -112,16 +114,17 @@ export async function executeCustom(
 			return [{ json: { conversationId, askId, optionIndex, text, connectionFingerprint: transport.fingerprint } }];
 		}
 		case 'secretsMap': {
+			assertFingerprint(ctx, transport, itemIndex);
 			const raw = ctx.getNodeParameter('secrets', itemIndex, {}) as { secret?: Array<{ name: string; value: string }> };
 			const body: Record<string, string> = {};
 			for (const pair of raw.secret ?? []) {
 				if (pair.name) body[pair.name] = pair.value;
 			}
 			const result = await transport.requestJson(op, {
-				path: { conversation_id: String(ctx.getNodeParameter('path_conversation_id', itemIndex, '')) },
+				path: { conversation_id: asConversationId(ctx.getNodeParameter('path_conversation_id', itemIndex, '')) },
 				body,
 			});
-			return [{ json: { sent: Object.keys(body).length, result } }];
+			return [{ json: { sent: Object.keys(body).length, connectionFingerprint: transport.fingerprint, result } }];
 		}
 		case 'switchLlm': {
 			assertFingerprint(ctx, transport, itemIndex);
@@ -139,9 +142,10 @@ export async function executeCustom(
 				}
 				Object.assign(llm, parsed);
 			}
-			const conversationId = String(ctx.getNodeParameter('path_conversation_id', itemIndex, ''));
+			const conversationId = asConversationId(ctx.getNodeParameter('path_conversation_id', itemIndex, ''));
 			const result = await transport.requestJson(op, { path: { conversation_id: conversationId }, body: { llm } });
-			return [{ json: { conversationId, result } }];
+			// The endpoint may echo the LLM config; never pass a key back into workflow output.
+			return [{ json: { conversationId, connectionFingerprint: transport.fingerprint, result: redactValue(result, [llmCredential?.apiKey ?? '']) } }];
 		}
 		default:
 			return undefined;
