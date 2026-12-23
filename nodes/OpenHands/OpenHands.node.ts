@@ -11,7 +11,7 @@ import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 import { normalizeBaseUrl } from './connection';
 import type { OpenHandsServerCredentialData } from './connection';
 import { executeOperation } from './execute';
-import { buildNodeProperties, findOperation } from './properties';
+import { buildNodeProperties, findOperation, resolveOperation } from './properties';
 import { applyOutputMode, markDeleted } from './output';
 import type { OutputMode } from './output';
 import { getLlmCredential } from './core';
@@ -133,7 +133,7 @@ export class OpenHands implements INodeType {
 		for (let i = 0; i < items.length; i++) {
 			try {
 				const resource = String(this.getNodeParameter('resource', i));
-				const operation = String(this.getNodeParameter('operation', i));
+				const operation = resolveOperation(resource, String(this.getNodeParameter('operation', i)));
 				const outputMode = String(this.getNodeParameter('outputMode', i, 'raw')) as OutputMode;
 				const selectedFields = String(this.getNodeParameter('selectedFields', i, ''));
 				const op = findOperation(resource, operation);

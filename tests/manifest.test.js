@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { ROUTE_MANIFEST, CONTRACT_VERSION, CONTRACT_SHA256 } = require('../dist/src/generated/route-manifest.js');
 const { OpenHandsTransport } = require('../dist/nodes/OpenHands/transport.js');
-const { buildNodeProperties } = require('../dist/nodes/OpenHands/properties.js');
+const { buildNodeProperties, resolveOperation } = require('../dist/nodes/OpenHands/properties.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -40,6 +40,30 @@ test('every operation is exposed in the node UI', () => {
 	}
 	for (const op of ROUTE_MANIFEST) assert.ok(exposed.has(op.operation), `exposed ${op.operation}`);
 	assert.ok(exposed.has('runTask'));
+});
+
+test('operation selector does not trigger MCP discriminator expansion', () => {
+	const properties = buildNodeProperties();
+	const operationSelects = properties.filter((p) => p.name === 'operation');
+	assert.equal(operationSelects.length, 1);
+	const [select] = operationSelects;
+	// n8n's MCP type generator expands one full parameter type per
+	// resource/operation pair when the operation selector carries
+	// `show.resource`. That turned this node's definition into ~700 KB of
+	// TypeScript, which the MCP could not return. One selector with
+	// per-option displayOptions keeps the UI filtering without expanding.
+	assert.equal(select.displayOptions, undefined);
+	const exposed = new Set(select.options.map((option) => option.value));
+	for (const op of ROUTE_MANIFEST) assert.ok(exposed.has(op.operation), `exposed ${op.operation}`);
+	for (const option of select.options) {
+		assert.equal(option.displayOptions?.show?.resource?.length, 1, `${option.value} is scoped to its resource`);
+	}
+});
+
+test('resolveOperation falls back when a resource switch leaves a stale operation', () => {
+	assert.equal(resolveOperation('conversation', 'runTask'), 'runTask');
+	assert.equal(resolveOperation('server', 'runTask'), 'healthRoute');
+	assert.equal(resolveOperation('conversation', 'notAnOperation'), 'runTask');
 });
 
 test('secret-bearing body fields are rendered as password inputs or omitted', () => {

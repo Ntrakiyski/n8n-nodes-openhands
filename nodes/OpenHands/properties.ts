@@ -1,4 +1,4 @@
-import type { INodeProperties } from 'n8n-workflow';
+import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
 import { ROUTE_MANIFEST } from '../../src/generated/route-manifest';
 import type { ManifestBodyField, ManifestOperation, ManifestParam } from '../../src/generated/route-manifest';
 import { SPECIAL_OPERATIONS } from './special';
@@ -29,6 +29,18 @@ export function operationsForResource(resource: string): Array<ManifestOperation
 
 export function findOperation(resource: string, operation: string): ManifestOperation | (typeof SPECIAL_OPERATIONS)[number] | undefined {
 	return operationsForResource(resource).find((op) => op.operation === operation);
+}
+
+/**
+ * Keep the stored operation when it belongs to the selected resource, otherwise
+ * fall back to that resource's first operation. The Operation dropdown is a
+ * single property whose options are filtered per resource in the UI, so a
+ * resource switch can leave an operation that is no longer offered.
+ */
+export function resolveOperation(resource: string, operation: string): string {
+	const operations = operationsForResource(resource);
+	if (operations.some((op) => op.operation === operation)) return operation;
+	return operations[0]?.operation ?? operation;
 }
 
 function fieldType(param: ManifestParam | ManifestBodyField): INodeProperties['type'] {
@@ -430,19 +442,31 @@ export function buildNodeProperties(): INodeProperties[] {
 			options: RESOURCES.map((value) => ({ name: humanize(value), value })),
 		},
 	];
+	const operationOptions: INodePropertyOptions[] = [];
 	for (const resource of RESOURCES) {
-		const operations = operationsForResource(resource);
-		if (!operations.length) continue;
-		properties.push({
-			displayName: 'Operation',
-			name: 'operation',
-			type: 'options',
-			noDataExpression: true,
-			displayOptions: { show: { resource: [resource] } },
-			default: `${operations[0].operation}`,
-			options: operations.map(operationDisplay),
-		});
-		for (const op of operations) {
+		for (const op of operationsForResource(resource)) {
+			operationOptions.push({
+				...operationDisplay(op),
+				displayOptions: { show: { resource: [resource] } },
+			});
+		}
+	}
+	properties.push({
+		displayName: 'Operation',
+		name: 'operation',
+		type: 'options',
+		noDataExpression: true,
+		// One selector whose options are filtered per resource. Giving each
+		// resource its own `operation` selector makes n8n's MCP type generator
+		// treat resource/operation as discriminators and emit a full parameter
+		// type per pair: with 133 operations that inflated the definition past
+		// 700 KB, which the MCP could not return. Option-level displayOptions
+		// keeps the same dropdown behavior without the expansion.
+		default: 'runTask',
+		options: operationOptions,
+	});
+	for (const resource of RESOURCES) {
+		for (const op of operationsForResource(resource)) {
 			if ('id' in op) properties.push(...genericOperationProperties(op));
 		}
 	}
