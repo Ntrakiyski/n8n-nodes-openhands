@@ -33,7 +33,7 @@ test('resource/operation pairs are unique', () => {
 
 test('every operation is exposed in the node UI', () => {
 	const properties = buildNodeProperties();
-	const operationSelects = properties.filter((p) => p.name === 'operation');
+	const operationSelects = properties.filter((p) => p.name === 'operation' && p.type === 'options');
 	const exposed = new Set();
 	for (const select of operationSelects) {
 		for (const option of select.options) exposed.add(option.value);
@@ -44,7 +44,7 @@ test('every operation is exposed in the node UI', () => {
 
 test('operation selector does not trigger MCP discriminator expansion', () => {
 	const properties = buildNodeProperties();
-	const operationSelects = properties.filter((p) => p.name === 'operation');
+	const operationSelects = properties.filter((p) => p.name === 'operation' && p.type === 'options');
 	assert.equal(operationSelects.length, 1);
 	const [select] = operationSelects;
 	// n8n's MCP type generator expands one full parameter type per
@@ -58,6 +58,18 @@ test('operation selector does not trigger MCP discriminator expansion', () => {
 	for (const option of select.options) {
 		assert.equal(option.displayOptions?.show?.resource?.length, 1, `${option.value} is scoped to its resource`);
 	}
+	// Hidden per-resource twins keep n8n's Actions catalog populated without
+	// being picked up by the MCP generator (which only reads `type: 'options'`).
+	const hidden = properties.filter((p) => p.name === 'operation' && p.type === 'hidden');
+	assert.equal(hidden.length, 6);
+	let hiddenOptions = 0;
+	for (const twin of hidden) {
+		assert.ok(twin.displayOptions?.show?.resource?.length);
+		assert.ok(twin.displayOptions?.hide?.resource?.length);
+		for (const option of twin.options) assert.ok(exposed.has(option.value));
+		hiddenOptions += twin.options.length;
+	}
+	assert.equal(hiddenOptions, select.options.length);
 });
 
 test('resolveOperation falls back when a resource switch leaves a stale operation', () => {

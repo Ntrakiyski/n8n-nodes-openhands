@@ -431,6 +431,28 @@ export function switchLlmProperties(): INodeProperties[] {
 	];
 }
 
+/**
+ * Hidden Operation metadata for n8n's node creator, which lists actions by
+ * pairing each resource with an `operation` property carrying `show.resource`.
+ * The visible selector has none on purpose: the MCP type generator expands
+ * every such pair into a full parameter type (700 KB for this node). Hidden
+ * properties are stripped before that generation and never rendered, so this
+ * restores the Actions list without the expansion.
+ */
+function hiddenOperationMetadata(resource: string): INodeProperties {
+	const operations = operationsForResource(resource);
+	return {
+		displayName: 'Operation',
+		name: 'operation',
+		type: 'hidden',
+		default: '',
+		// `show` feeds the action catalog; `hide` keeps this twin out of the
+		// parameter engine so it can never affect the real operation value.
+		displayOptions: { show: { resource: [resource] }, hide: { resource: [resource] } },
+		options: operations.map(operationDisplay),
+	};
+}
+
 export function buildNodeProperties(): INodeProperties[] {
 	const properties: INodeProperties[] = [
 		{
@@ -465,6 +487,10 @@ export function buildNodeProperties(): INodeProperties[] {
 		default: 'runTask',
 		options: operationOptions,
 	});
+	for (const resource of RESOURCES) {
+		// n8n's node creator needs these hidden twins; see hiddenOperationMetadata.
+		properties.push(hiddenOperationMetadata(resource));
+	}
 	for (const resource of RESOURCES) {
 		for (const op of operationsForResource(resource)) {
 			if ('id' in op) properties.push(...genericOperationProperties(op));
