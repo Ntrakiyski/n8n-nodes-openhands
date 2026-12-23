@@ -1,0 +1,28 @@
+{
+  "deployedAt": "2026-12-23T21:08:00Z",
+  "target": "n8n.gccssofia.com",
+  "host": "azure-coolify",
+  "n8nVersion": "3.0.0",
+  "package": "n8n-nodes-openhands@0.3.3",
+  "previousPackage": "n8n-nodes-openhands@0.3.2",
+  "tarballSha256": "0dcb4462323d8c51979c8036b1054279cf625bb10f024c2538eb62418e54c5d8",
+  "installPath": "/home/node/.n8n/nodes/node_modules/n8n-nodes-openhands (shared n8n-data volume of the main and worker containers)",
+  "containers": {
+    "main": "n8n-bu51iwuntgvmp0vpa1lcms20",
+    "worker": "n8n-worker-bu51iwuntgvmp0vpa1lcms20"
+  },
+  "reason": "Restore the original OpenHands hands logo, which was replaced by a smiley in 0.3.0. The old raster was traced back to vector so the icon keeps the original artwork and passes the SVG icon rule, with light/dark variants for the node, trigger and credentials.",
+  "verification": {
+    "containersHealthy": true,
+    "installedPackageVersion": "0.3.3",
+    "mcpGetNodeTypes": {
+      "n8n-nodes-openhands.openHands": { "ok": true, "definitionChars": 52417, "containsRunTask": true }
+    },
+    "iconAssetsCopied": true
+  },
+  "rollback": {
+    "hostBackup": "/tmp/n8n-nodes-openhands-before-0.3.2.tgz",
+    "volumeBackup": "/home/node/.n8n/openhands-backup-0.3.2",
+    "steps": "Restore the 0.3.2 directory into /home/node/.n8n/nodes/node_modules/n8n-nodes-openhands and restart both n8n containers."
+  }
+}
